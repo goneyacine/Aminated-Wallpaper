@@ -283,8 +283,9 @@ static void crowdTest() {
             top = std::max(top, c.out.size()), low = std::min(low, c.out.size());
             if (i % 50) continue;
             size_t inWall = 0, standing = 0;
-            for (const Person& p : c.out) { if (p.z < 1 && p.seen > 0.05f && closed(p.x, p.y)) inWall++; if (p.phase == 0 && p.tall > 0.65f) standing++; }
-            ok(inWall == 0, where, h, double(inWall));
+            float atX = 0, atY = 0;
+            for (const Person& p : c.out) { if (p.z < 1 && p.seen > 0.05f && closed(p.x, p.y)) inWall++, atX = p.x, atY = p.y; if (p.phase == 0 && p.tall > 0.65f) standing++; }
+            ok(inWall == 0, where, atX, atY);
             if (now.praying > 60 && rowsAt < 0) rowsAt = float(standing) / float(std::max<size_t>(1, c.out.size()));
         }
         // the same people from one moment to the next
@@ -298,6 +299,35 @@ static void crowdTest() {
     follow(makkah, [](float x, float y) { const float dx = x - Haram::kX, dy = y - Haram::kY, p = dx * 0.847f + dy * 0.532f, q = -dx * 0.532f + dy * 0.847f, hx = x + 4.2f, hy = y - 9.6f; return (std::fabs(p) < 5.6f && std::fabs(q) < 6.4f) || hx * hx + hy * hy < 6.4f * 6.4f; }, 17.45f, 1.0f, 1.6f, "Makkah, nobody in a wall");
     Nabawi madinah;
     follow(madinah, [](float x, float y) { return (x > -49 && x < 46 && y > -52.5f) || y > 7; }, 17.45f, 1.0f, 1.6f, "Madinah, nobody in a wall");
+    // the platform of the Rock exactly as it is on the map: how far inside (above 0) or outside is a point?
+    static const float edge[][2] = {{73.5f, -49.2f}, {73.7f, -60.0f}, {53.4f, -64.6f}, {53.3f, -52.9f}, {53.0f, -51.4f}, {46.8f, -52.4f}, {40.2f, -53.5f}, {40.5f, -55.1f}, {10.7f, -60.1f}, {10.4f, -58.4f}, {3.5f, -59.6f}, {-3.4f, -60.7f}, {-3.1f, -62.5f}, {-17.0f, -65.1f}, {-17.5f, -62.4f}, {-20.2f, -62.9f}, {-19.7f, -65.6f}, {-30.5f, -67.6f}, {-31.4f, -62.6f}, {-48.6f, -65.9f}, {-48.8f, -64.6f}, {-52.8f, -65.4f}, {-53.7f, -60.6f}, {-54.6f, -55.8f}, {-56.8f, -56.2f}, {-57.8f, -51.0f}, {-60.9f, -35.1f}, {-63.5f, -21.0f}, {-44.9f, -17.7f}, {-42.7f, -17.3f}, {-44.3f, -10.0f}, {-45.8f, -2.8f}, {-48.0f, -3.3f}, {-66.4f, -7.2f}, {-66.6f, -6.5f}, {-67.4f, -2.2f}, {-68.6f, 3.8f}, {-70.3f, 12.8f}, {-72.7f, 24.9f}, {-72.9f, 25.6f}, {-70.4f, 26.0f}, {-71.2f, 30.2f}, {-73.7f, 29.7f}, {-73.9f, 30.6f}, {-83.9f, 74.7f}, {-81.6f, 75.0f}, {-81.8f, 76.9f}, {-68.6f, 78.5f}, {-66.1f, 78.9f}, {-67.2f, 87.1f}, {-68.2f, 95.3f}, {-56.2f, 96.9f}, {-54.4f, 97.1f}, {-31.3f, 99.9f}, {-30.9f, 96.4f}, {-25.4f, 97.1f}, {-25.9f, 100.6f}, {-19.7f, 101.4f}, {-13.4f, 102.2f}, {-3.6f, 103.4f}, {2.2f, 104.1f}, {8.1f, 104.9f}, {10.8f, 105.2f}, {11.2f, 102.6f}, {18.5f, 103.6f}, {18.2f, 106.1f}, {23.1f, 106.7f}, {28.1f, 107.3f}, {35.3f, 108.2f}, {69.3f, 112.6f}, {69.2f, 99.7f}, {69.2f, 88.0f}, {69.0f, 72.4f}, {69.0f, 63.1f}, {68.9f, 57.9f}, {70.2f, 57.9f}, {71.0f, 22.1f}, {69.9f, 22.0f}, {70.1f, 12.2f}, {70.4f, 4.0f}, {72.5f, 4.0f}, {72.9f, -17.7f}, {73.4f, -43.9f}};
+    auto inside = [](float x, float y) {
+        const size_t n = std::size(edge);
+        bool in = false;
+        float least = 1e9f;
+        for (size_t i = 0; i < n; i++) {
+            const float *a = edge[i], *b = edge[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], k = std::clamp(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy), 0.f, 1.f);
+            least = std::min(least, std::hypot(x - a[0] - k * dx, y - a[1] - k * dy));
+            if ((a[1] > y) != (b[1] > y) && x < dx * (y - a[1]) / dy + a[0]) in = !in;
+        }
+        return in ? least : -least;
+    };
+    Aqsa quds;
+    follow(quds, [&](float x, float y) { return inside(x, y) > 0.3f || Aqsa::in(Aqsa::mosque().data(), 4, x, y, -0.6f) || !Aqsa::in(Aqsa::kCourt, 6, x, y, 6); }, 17.45f, 1.0f, 1.6f, "Al-Aqsa, nobody in a wall");
+    // on the platform nobody walks into the Rock or into the air, and everyone has the ground under their feet
+    size_t up = 0, stairs = 0;
+    for (int i = 0; i < 1500; i++) {
+        std::array<float, 5> none; none.fill(400);
+        quds.step(0.2f, crowd::at(none, 21.0f, false, false, 0), 0);
+        if (i % 25) continue;
+        for (const Person& p : quds.out) {
+            if (p.z > 4.19f) up++, ok(std::hypot(p.x - Aqsa::kRock[0], p.y - Aqsa::kRock[1]) > 26.5f && inside(p.x, p.y) > -0.6f, "on the platform, around the Rock", p.x, p.y);
+            else if (p.z > 0.01f) stairs++;
+            ok(p.z >= -0.01f && p.z <= Aqsa::kUp + 0.01f, "on the ground, on the stairs or on the platform", p.z);
+        }
+    }
+    ok(up > 5000 && stairs > 60, "many are up at the Rock, some on the stairs", double(up), double(stairs));
+    for (int i = 0; i < Aqsa::kRows; i++) { const auto p = Aqsa::slot(i); ok(!Aqsa::blocked(p[0], p[1], false), "every place in the rows is on the esplanade", p[0], p[1]); }
 }
 
 static void menuTest() {
@@ -323,8 +353,8 @@ static void menuTest() {
     ok(has(L"Hour") && c.minutes == 720, "the slider", c.minutes);
     m.slide(1), ok(c.minutes == 1435, "ends before midnight", c.minutes), m.slide(0), ok(c.minutes == 0, "and starts at midnight", c.minutes);
     m.setCity(20), ok(std::string(prayer::here.name) == "Madinah" && has(L"Madinah"), "the city");
-    while (m.worlds.size() < 11) m.worlds.push_back(m.worlds[1]), m.worlds.back().id += std::to_string(m.worlds.size());
-    ok(m.tall() > tall && m.tall() < 640, "eleven worlds still fit on a small screen", m.tall());
+    while (m.worlds.size() < 12) m.worlds.push_back(m.worlds[1]), m.worlds.back().id += std::to_string(m.worlds.size());
+    ok(m.tall() > tall && m.tall() < 640, "twelve worlds still fit on a small screen", m.tall());
     prayer::here = prayer::kCities[0];
 }
 
@@ -355,6 +385,15 @@ static void recitation() {
     ok(int(all.size()) == kSourceCount, "no source twice");
     // the city at the first start
     ok(Choice::cityOf(L"W. Central Africa Standard Time") == 0 && Choice::cityOf(L"Nowhere Standard Time") == 0, "Algiers in Algeria and where nothing fits");
+    ok(!std::strcmp(prayer::kCities[Choice::cityOf(L"West Bank Standard Time")].name, "Al-Quds"), "Al-Quds in Palestine");
+    {   // the calendar of the mosque itself for 24 December 2026 (mawaqit.net): 5:08, 11:38, 14:22, 18:07. Clocks there are two hours ahead in winter
+        const auto old = prayer::here;
+        for (const auto& c : prayer::kCities) if (!std::strcmp(c.name, "Al-Quds")) prayer::here = c;
+        const auto due = prayer::times(2026, 12, 24);
+        const double want[5] = {5 + 8 / 60.0, 11 + 38 / 60.0, 14 + 22 / 60.0, -1, 18 + 7 / 60.0};
+        for (size_t i = 0; i < 5; i++) if (want[i] > 0) ok(std::fabs(due[i] + 2 - want[i]) < 1.6 / 60, "the prayer times of Al-Aqsa", due[i] + 2, want[i]);
+        prayer::here = old;
+    }
     ok(!std::strcmp(prayer::kCities[Choice::cityOf(L"Arab Standard Time")].name, "Makkah") && !std::strcmp(prayer::kCities[Choice::cityOf(L"Turkey Standard Time")].name, "Istanbul"), "the city follows the time zone");
     // the player without a line to the internet: only its choices
     Recital r;

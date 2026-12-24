@@ -3,7 +3,7 @@
 #pragma once
 
 struct PlaceFrame {  // must match the cbuffer in place.hlsl
-    F4 lens, pitch, roomLens, roomPitch, step, dayLight, sunLight, mixes, sky, more, moonAt, crowd, crowd2, shadow;
+    F4 lens, pitch, roomLens, roomPitch, step, dayLight, sunLight, mixes, sky, more, moonAt, crowd, crowd2, shadow, flag;
 };
 
 // The numbers that Blender wrote next to the pictures.
@@ -13,6 +13,7 @@ struct PlaceData {
     float umbrellas = 0;  // rows of the great shade umbrellas
     float mothX = 0, mothY = 0, mothZ = 0, mothReach = 0.3f;  // the light that moths and dust gather around
     float board = 0;  // the laptop shows a board editor
+    F4 flag{};        // the cloth of the flag on the table, in the room picture
     std::vector<Swarm> swarms;
     struct Spot { int button; float left, top, right, bottom; };
     std::vector<Spot> spots;  // the buttons of the radio or the television
@@ -30,6 +31,11 @@ struct PlaceData {
                 Spot s;
                 std::istringstream v(line.substr(e + 1));
                 if (v >> s.button >> s.left >> s.top >> s.right >> s.bottom && s.button >= 1 && s.button <= 5) spots.push_back(s);
+                continue;
+            }
+            if (line.compare(0, e, "flag") == 0) {
+                std::istringstream v(line.substr(e + 1));
+                if (!(v >> flag.x >> flag.y >> flag.z >> flag.w)) flag = {};
                 continue;
             }
             if (line.compare(0, e, "swarm") == 0) {
@@ -77,6 +83,7 @@ public:
         }
         if (data_.crowd == 1) crowd_ = std::make_unique<crowd::Haram>();
         if (data_.crowd == 2) crowd_ = std::make_unique<crowd::Nabawi>();
+        if (data_.crowd == 3) crowd_ = std::make_unique<crowd::Aqsa>();
         if (crowd_) people_ = g_.buffer(nullptr, sizeof(crowd::Person), kPeople, &peopleBuffer_);
         // the lamp of the room can be clicked
         for (int y = 0; y < Touch::kH; y++) for (int x = 0; x < Touch::kW; x++) {
@@ -295,7 +302,7 @@ private:
             if (!st.rows) st.fill *= 1 - 0.35f * bad;
             crowd_->step(dt, st, w.rain > 0.2f ? 0.42f : 0.24f * s.sun * (1 - w.cloud) * ease(28, 48, way[1]));  // umbrellas against rain and strong sun
         }
-        p.crowd2 = {std::sin(turn), data_.height, max(0.f, mosque - 1), wet_};
+        p.crowd2 = {std::sin(turn), data_.height, max(0.f, mosque - 1), wet_}, p.flag = data_.flag;
         g_.write(pb_.Get(), &place_, sizeof place_);
         // where something of this size stands on the screen
         auto onScreen = [&](float x, float y, float z, float wide, float tall, bool away) {

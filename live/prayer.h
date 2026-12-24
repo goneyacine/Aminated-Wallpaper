@@ -12,7 +12,7 @@ struct Method {
     double after;           // when above 0: Isha comes this many minutes after Maghrib instead
     double add[5];          // minutes that the country adds to each prayer
 };
-constexpr Method kAlgeria{18, 17, 0, {}}, kSaudi{18.5, 0, 90, {}}, kTunisia{18, 18, 0, {}}, kMorocco{19, 17, 0, {}}, kEgypt{19.5, 17.5, 0, {}}, kTurkey{18, 17, 0, {0, 5, 4, 7, 0}}, kQatar{18, 0, 90, {}}, kEmirates{18.2, 18.2, 0, {0, 3, 3, 3, 0}};
+constexpr Method kAlgeria{18, 17, 0, {}}, kSaudi{18.5, 0, 90, {}}, kTunisia{18, 18, 0, {}}, kMorocco{19, 17, 0, {}}, kEgypt{19.5, 17.5, 0, {}}, kTurkey{18, 17, 0, {0, 5, 4, 7, 0}}, kQatar{18, 0, 90, {}}, kEmirates{18.2, 18.2, 0, {0, 3, 3, 3, 0}}, kQuds{18, 18, 0, {}};
 struct City { const char* name; double lat, lon; Method how; const wchar_t* zone; };  // zone: the name Windows gives to its time zone
 constexpr const wchar_t *kWest = L"W. Central Africa Standard Time", *kArab = L"Arab Standard Time";
 constexpr City kCities[] = {
@@ -22,6 +22,7 @@ constexpr City kCities[] = {
     {"Biskra", 34.8504, 5.7281, kAlgeria, kWest}, {"El Oued", 33.3683, 6.8674, kAlgeria, kWest}, {"Ghardaia", 32.4909, 3.6735, kAlgeria, kWest}, {"Ouargla", 31.9493, 5.3250, kAlgeria, kWest},
     {"Bechar", 31.6167, -2.2167, kAlgeria, kWest}, {"Adrar", 27.8743, -0.2939, kAlgeria, kWest}, {"Tamanrasset", 22.7850, 5.5228, kAlgeria, kWest},
     {"Makkah", 21.4225, 39.8262, kSaudi, kArab}, {"Madinah", 24.4672, 39.6111, kSaudi, kArab}, {"Riyadh", 24.7136, 46.6753, kSaudi, kArab},
+    {"Al-Quds", 31.7767, 35.2347, kQuds, L"West Bank Standard Time"},
     {"Tunis", 36.8065, 10.1815, kTunisia, kWest}, {"Casablanca", 33.5731, -7.5898, kMorocco, L"Morocco Standard Time"}, {"Cairo", 30.0444, 31.2357, kEgypt, L"Egypt Standard Time"},
     {"Istanbul", 41.0082, 28.9784, kTurkey, L"Turkey Standard Time"}, {"Doha", 25.2854, 51.5310, kQatar, kArab}, {"Dubai", 25.2048, 55.2708, kEmirates, L"Arabian Standard Time"},
 };

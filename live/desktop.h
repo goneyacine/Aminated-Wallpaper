@@ -173,7 +173,7 @@ inline void install() {
     }
     auto put = [&](const wchar_t* key, const std::wstring& v) { RegSetKeyValueW(HKEY_CURRENT_USER, entry().c_str(), key, REG_SZ, v.c_str(), DWORD((v.size() + 1) * sizeof(wchar_t))); };
     const std::wstring quoted = L"\"" + file.wstring() + L"\"";
-    put(L"DisplayName", title()), put(L"DisplayVersion", L"2.1"), put(L"DisplayIcon", file.wstring()), put(L"InstallLocation", file.parent_path().parent_path().wstring());
+    put(L"DisplayName", title()), put(L"DisplayVersion", L"2.2"), put(L"DisplayIcon", file.wstring()), put(L"InstallLocation", file.parent_path().parent_path().wstring());
     put(L"UninstallString", quoted + L" --remove" + (lstrcmpW(name(), L"RainyDesk") ? L" --as " + std::wstring(name()) : L"")), put(L"URLInfoAbout", L"https://github.com/goneyacine/Aminated-Wallpaper");
     const DWORD one = 1, size = 1950000;
     for (const wchar_t* k : {L"NoModify", L"NoRepair"}) RegSetKeyValueW(HKEY_CURRENT_USER, entry().c_str(), k, REG_DWORD, &one, sizeof one);

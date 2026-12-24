@@ -167,14 +167,16 @@ def rug(x, y, turn, colors, w=0.34, d=0.24):
 
 
 def hotel(place):
-    makkah = place == "makkah"
-    plain("room_paint", (0.62, 0.56, 0.47) if makkah else (0.60, 0.58, 0.50), 0.8)
+    makkah, aqsa = place == "makkah", place == "aqsa"
+    plain("room_paint", (0.62, 0.56, 0.47) if makkah else (0.63, 0.57, 0.46) if aqsa else (0.60, 0.58, 0.50), 0.8)
+    if aqsa:
+        photo("olive_wood", "walnut_veneer_02", 0.35, (0.95, 0.68, 0.36), 1.75, 1.05, (0.30, 0.50), 0.2, 0.15), plain("tt_blue_glaze", (0.018, 0.075, 0.235), 0.14, 0.0, Coat_Weight=0.9)
     plain("frame_bronze", (0.10, 0.075, 0.05), 0.35, 0.8)
     plain("marble_plain", (0.72, 0.67, 0.60), 0.18, 0.0, Coat_Weight=0.4)
-    plain("ceramic", (0.62, 0.58, 0.50) if makkah else (0.045, 0.16, 0.12), 0.16, 0.0, Coat_Weight=0.8)
+    plain("ceramic", (0.62, 0.58, 0.50) if makkah else (0.018, 0.075, 0.235) if aqsa else (0.045, 0.16, 0.12), 0.16, 0.0, Coat_Weight=0.8)
     plain("rug_main", (0.028, 0.10, 0.070) if makkah else (0.23, 0.030, 0.034), 0.95)
     plain("rug_edge", (0.60, 0.42, 0.17), 0.8)
-    cloth("drape", (0.44, 0.33, 0.20) if makkah else (0.075, 0.17, 0.12), 0.16)
+    cloth("drape", (0.44, 0.33, 0.20) if makkah else (0.30, 0.050, 0.042) if aqsa else (0.075, 0.17, 0.12), 0.16)
     cloth("sheer", (0.86, 0.83, 0.77), 0.5, 0.42)
     cloth("shade", (0.62, 0.50, 0.34), 0.30)
     photo("table_wood", "walnut_veneer_02", 0.9, (0.62, 0.45, 0.31), 0.95, 0.95, (0.25, 0.45), 0.25, 0.10)
@@ -183,16 +185,17 @@ def hotel(place):
     table("table_wood")
     room_light(16)
     curtain("drape_left", -1.62, -1.10, 0.60, 0.55, 2.68, 7, 0.030, "drape", 3)
-    curtain("drape_right", 1.36, 1.86, 0.60, 0.55, 2.68, 7, 0.030, "drape", 5)
-    curtain("sheer_left", -1.36, -0.92, 0.655, 0.80, 2.66, 9, 0.016, "sheer", 8)
-    curtain("sheer_right", 1.18, 1.50, 0.655, 0.80, 2.66, 7, 0.016, "sheer", 9)
+    curtain("drape_right", 1.46 if aqsa else 1.36, 1.86, 0.60, 0.55, 2.68, 7, 0.030, "drape", 5)
+    curtain("sheer_left", -1.36, -1.10 if aqsa else -0.92, 0.655, 0.80, 2.66, 9, 0.016, "sheer", 8)
+    curtain("sheer_right", 1.36 if aqsa else 1.18, 1.52 if aqsa else 1.50, 0.655, 0.80, 2.66, 7, 0.016, "sheer", 9)
     tube("rail", (-1.8, 0.62, 2.66), (1.9, 0.62, 2.66), 0.012, "brushed_brass")
     desk_items.quran()
     desk_items.misbaha()
     extras.dates()
     glass_of_water(-0.395, -0.075)
     shade_lamp(-0.80, 0.36, "ceramic", "shade")
-    rug(1.06, 0.10, -0.12, ("rug_main", "rug_edge"))
+    if not aqsa:
+        rug(1.06, 0.10, -0.12, ("rug_main", "rug_edge"))
 
 
 def terrace():
@@ -590,7 +593,7 @@ def rooftop():
     desk_items.quran(), desk_items.misbaha(), extras.dates()
 
 
-ROOMS = {"makkah": (lambda: hotel("makkah"), 21.42, 24.24), "madinah": (lambda: hotel("madinah"), 24.47, 4.2), "algiers": (terrace, 36.79, 105.0),
+ROOMS = {"makkah": (lambda: hotel("makkah"), 21.42, 24.24), "madinah": (lambda: hotel("madinah"), 24.47, 4.2), "aqsa": (lambda: hotel("aqsa"), 31.78, 276.55), "algiers": (terrace, 36.79, 105.0),
          "tower": (tower, 47.0, -60.0), "cabin": (cabin, 47.0, 150.0), "desert": (tent, 24.0, -95.0), "lab": (lab, 47.0, 120.0), "ramadan": (rooftop, 36.79, 60.0)}
 FIRES = {"cabin": ("lamp", "fire"), "desert": ("lamp", "fire")}
 

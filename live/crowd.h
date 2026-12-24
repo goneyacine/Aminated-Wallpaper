@@ -282,4 +282,182 @@ private:
     }
 };
 
+// Al-Aqsa: between the gates, up and down the real stairs to the Dome of the Rock, and in rows in front of the Qibli mosque.
+class Aqsa : public Crowd {
+public:
+    static constexpr int kMost = 1700, kRows = 6600;
+    static constexpr float kUp = 4.2f;  // the platform of the Rock above the esplanade
+    using P2 = std::array<float, 2>;
+    static constexpr P2 kTop[4] = {{69, -48}, {66, 104}, {-64, 88}, {-50, -58}};  // where people stroll on the platform
+    // The platform as it is on the map, in convex pieces: it has recesses in the west and the south-east, where the stairs come down.
+    static const std::vector<std::vector<P2>>& platform() {
+        static const std::vector<std::vector<P2>> all{{{53.1f, -65}, {74, -60.3f}, {69.8f, 113}, {53.1f, 110.9f}}, {{53.2f, 110.9f}, {-43, 98.8f}, {-43, -69.6f}, {10.7f, -60.3f}, {53.2f, -52.6f}}, {{-43, -68}, {-43, -17.4f}, {-63.8f, -21}, {-58.2f, -51}, {-53.6f, -66.2f}}, {{-43, -2.5f}, {-43, 80}, {-68.6f, 78.9f}, {-82, 77.3f}, {-84.2f, 74.7f}, {-66.7f, -7.5f}}, {{-43, 78}, {-43, 98.8f}, {-70.8f, 95.4f}, {-68.8f, 78.3f}}};
+        return all;
+    }
+    static bool onPlatform(float x, float y, float more) { for (const auto& q : platform()) if (in(q.data(), int(q.size()), x, y, more)) return true; return false; }
+    static constexpr P2 kCourt[6] = {{151, 244}, {201, -209}, {-72, -256}, {-90, -153}, {-126, 47}, {-155, 212}};  // everything inside the walls
+    static constexpr P2 kRock{-9.9f, 2.0f};
+    static constexpr float kStairs[8][4] = {{46.8f, -53.2f, 0.17f, -0.985f}, {3.7f, -60.4f, 0.17f, -0.985f}, {-54.8f, -60.8f, -0.985f, -0.17f}, {-45.4f, -10.3f, -0.985f, -0.17f}, {-68.4f, 86.9f, -0.985f, -0.17f}, {-19.8f, 102.5f, -0.12f, 0.99f}, {23.0f, 107.8f, -0.12f, 0.99f}, {71.1f, 12.8f, 1, 0.02f}};  // upper end, and the way down
+    static constexpr P2 kGates[10] = {{-90, -82}, {-102, 0}, {-108, 30}, {-115, 62}, {-146, 202}, {0, 224}, {62, 230}, {140, 238}, {-77, -183}, {11.9f, -148.5f}};  // the last one: the doors of the Qibli mosque
+    static P2 hall(float u, float v) { return {13.95f + 0.9859f * u - 0.1676f * v, -160.75f + 0.1676f * u + 0.9859f * v}; }  // along its front, and away from it to the north
+    static bool in(const P2* q, int n, float x, float y, float more = 0) {  // inside a convex outline, made larger by `more`
+        float turn = 0;
+        for (int i = 0; i < n; i++) turn += q[i][0] * q[(i + 1) % n][1] - q[(i + 1) % n][0] * q[i][1];
+        for (int i = 0; i < n; i++) {
+            const P2 &a = q[i], &b = q[(i + 1) % n];
+            const float dx = b[0] - a[0], dy = b[1] - a[1], l = std::sqrt(dx * dx + dy * dy), side = (dx * (y - a[1]) - dy * (x - a[0])) / l * (turn > 0 ? 1.f : -1.f);
+            if (side < -more) return false;
+        }
+        return true;
+    }
+    static const std::array<P2, 4>& mosque() { static const std::array<P2, 4> q{hall(30, 8), hall(-30, 8), hall(-30, -92), hall(30, -92)}; return q; }
+    static bool blocked(float x, float y, bool up) {
+        if (up) return !in(kTop, 4, x, y) || std::hypot(x - kRock[0], y - kRock[1]) < 30.5f || (x < -40 && y > -20 && y < 0);
+        return !in(kCourt, 6, x, y) || onPlatform(x, y, 1) || in(mosque().data(), 4, x, y, 0.2f);
+    }
+    void settle(const State& s) override {
+        all_.clear();
+        for (int i = 0, n = int(s.fill * kMost); i < n; i++) { One o = someone(); o.up = o.to = any() < 0.4f; const P2 p = place(o.up); o.x = p[0], o.y = p[1]; aim(o); all_.push_back(o); }
+        rows_ = s.rows ? s.fill : 0, lined_ = false;
+        if (s.rows) { line(); for (One& o : all_) if (o.mode == Row) o.x = o.tx, o.y = o.ty, o.up = false, o.stair = -1, o.placed = true; }
+        was_ = s.fill;
+    }
+    void walk(float dt, const State& s) override {
+        tide_ += ((dt > 0 ? (s.fill - was_) / dt * 900 : 0) - tide_) * std::min(1.f, dt * 0.05f), was_ = s.fill;
+        if (s.rows && !lined_) line();
+        if (!s.rows && lined_) { lined_ = false; for (One& o : all_) if (o.mode == Row) o.placed = false, aim(o); }
+        rows_ += ((s.rows ? s.fill : 0) - rows_) * std::min(1.f, dt / 45);
+        const int want = int(s.fill * kMost);
+        for (flow_ += dt * std::min(30.f, 1.2f + 0.05f * std::fabs(float(want - int(all_.size())))); flow_ >= 1; flow_--)
+            if (want > int(all_.size())) { One o = someone(); const P2& g = kGates[size_t(any() * 9.99f)]; o.x = g[0] + 2 * any() - 1, o.y = g[1] + 2 * any() - 1; aim(o); if (s.rows && lined_) o.mode = Leave, leave(o); all_.push_back(o); }
+        out.clear();
+        for (size_t i = 0; i < all_.size(); i++) {
+            One& o = all_[i];
+            float z = o.up ? kUp : 0;
+            if (!o.placed) {
+                const P2 goal = next(o);
+                const float dx = goal[0] - o.x, dy = goal[1] - o.y, way = std::sqrt(dx * dx + dy * dy), go = o.speed * dt * (o.stair >= 0 ? 0.6f : 1);
+                if (way <= std::max(go, 0.06f)) {
+                    o.x = goal[0], o.y = goal[1], o.sure = false;
+                    if (o.stair >= 0) o.up = !o.up, o.stair = -1;                                     // arrived at the other end of the stairs
+                    else if (o.up != o.to && there(o, end(o.via, o.up))) o.stair = o.via;             // now up, or down
+                    else if (goal[0] == o.tx && goal[1] == o.ty && o.up == o.to) {
+                        if (o.mode == Row) o.placed = true;
+                        else if (o.mode == Stroll && int(all_.size()) <= want + 15) aim(o);
+                        else { if (&o != &all_.back()) o = all_.back(); all_.pop_back(), i--; continue; }  // out through the gate
+                    }
+                } else o.x += dx * go / way, o.y += dy * go / way;
+                if (o.stair >= 0) { const P2 a = end(o.stair, true), b = end(o.stair, false); z = kUp * std::clamp(std::hypot(o.x - b[0], o.y - b[1]) / std::hypot(a[0] - b[0], a[1] - b[1]), 0.f, 1.f); }
+                else z = o.up ? kUp : 0;
+            }
+            out.push_back({o.x, o.y, z, tall(s, o.id, o.mode == Row && o.placed), 0.62f * mix(o.id * 13 + 5) + 0.30f, mix(o.id * 31 + 11) < shade_ && !o.placed ? 1.f : 0.f, o.placed ? 0 : time_ * 5.4f + float(o.id), 1});
+        }
+        if (rows_ > 0.02f) for (int i = int(all_.size()); i < kRows; i++) {  // the rows fill up from the front
+            const float k = float(i) / kRows;
+            if (k > rows_) break;
+            const P2 p = slot(i);
+            const uint32_t id = uint32_t(i) + 90000;
+            out.push_back({p[0], p[1], 0, tall(s, id, true), 0.62f * mix(id * 13 + 5) + 0.30f, 0, 0, ease(rows_, rows_ - 0.05f, k)});
+        }
+    }
+    // The places in the rows, from the first row to the last, each row from its middle outward.
+    static P2 slot(int i) {
+        constexpr int wide = 150;
+        const int row = i / wide, n = i % wide;
+        const P2 p = hall((n % 2 ? 1.f : -1.f) * (0.36f + 0.72f * float(n / 2)), 12 + 1.4f * float(row));
+        return p;
+    }
+
+private:
+    enum Mode { Leave, Stroll, Row };
+    struct One { float x, y, tx, ty, speed; uint32_t id; Mode mode; bool up, to, placed; int via, stair; P2 way; bool sure; };  // way: where to go first
+    std::vector<One> all_;
+    uint32_t next_ = 1;
+    float flow_ = 0, rows_ = 0, tide_ = 0, was_ = 0.4f;
+    bool lined_ = false;
+
+    static P2 end(int s, bool top) { const float* k = kStairs[s]; const float d = top ? -2.f : 10.5f; return {k[0] + k[2] * d, k[1] + k[3] * d}; }
+    static bool there(const One& o, const P2& p) { return std::fabs(o.x - p[0]) + std::fabs(o.y - p[1]) < 0.3f; }
+    One someone() { One o{}; o.id = next_++, o.speed = 0.85f + 0.55f * any(), o.stair = -1; return o; }
+    P2 place(bool up) { for (int i = 0; i < 60; i++) { const float x = up ? -66 + 138 * any() : -150 + 345 * any(), y = up ? -62 + 172 * any() : -205 + 440 * any(); if (!blocked(x, y, up) && (up || x < 110 || any() < 0.3f)) return {x, y}; } return up ? P2{40, 40} : P2{0, -110}; }
+    void toward(One& o, const P2& p, bool up) {
+        o.tx = p[0], o.ty = p[1], o.to = up, o.placed = o.sure = false;
+        float best = 1e9f;
+        for (int i = 0; i < 8; i++) { const P2 a = end(i, o.up), b = end(i, up); const float d = (std::hypot(a[0] - o.x, a[1] - o.y) + std::hypot(b[0] - p[0], b[1] - p[1])) * (1 + 0.25f * any()); if (d < best) best = d, o.via = i; }
+    }
+    void leave(One& o) { size_t g = 0; float best = 1e9f; for (size_t i = 0; i < 10; i++) { const float d = std::hypot(kGates[i][0] - o.x, kGates[i][1] - o.y) * (0.5f + any()); if (d < best) best = d, g = i; } o.mode = Leave, toward(o, kGates[g], false); }
+    void aim(One& o) { if (any() < 0.80f - 0.2f * std::clamp(-tide_, 0.f, 1.f)) { o.mode = Stroll; const bool up = any() < 0.42f; toward(o, place(up), up); } else leave(o); }
+    // The ways around the buildings: straight where it is free, otherwise the shortest way from corner to corner.
+    struct Ways {
+        std::vector<std::vector<P2>> blocks;  // convex, one meter or more away from every corner
+        std::vector<P2> corners;
+        std::vector<float> far_;              // between any two corners, on foot
+        static bool cuts(const std::vector<P2>& q, const P2& a, const P2& b) {
+            float turn = 0, in_ = 0, out_ = 1;
+            const size_t n = q.size();
+            for (size_t i = 0; i < n; i++) turn += q[i][0] * q[(i + 1) % n][1] - q[(i + 1) % n][0] * q[i][1];
+            for (size_t i = 0; i < n; i++) {
+                const P2 &p = q[i], &r = q[(i + 1) % n];
+                const float dx = (r[0] - p[0]) * (turn > 0 ? 1.f : -1.f), dy = (r[1] - p[1]) * (turn > 0 ? 1.f : -1.f), sa = dx * (a[1] - p[1]) - dy * (a[0] - p[0]), sb = dx * (b[1] - p[1]) - dy * (b[0] - p[0]);
+                if (sa <= 0 && sb <= 0) return false;
+                if (sa < 0) in_ = std::max(in_, sa / (sa - sb)); else if (sb < 0) out_ = std::min(out_, sa / (sa - sb));
+            }
+            return in_ < out_ - 1e-5f;
+        }
+        bool free(const P2& a, const P2& b) const { for (const auto& q : blocks) if (cuts(q, a, b)) return false; return true; }
+        void ready() {
+            const size_t n = corners.size();
+            far_.assign(n * n, 1e9f);
+            for (size_t i = 0; i < n; i++) for (size_t j = 0; j < n; j++) if (i == j || free(corners[i], corners[j])) far_[i * n + j] = std::hypot(corners[i][0] - corners[j][0], corners[i][1] - corners[j][1]);
+            for (size_t k = 0; k < n; k++) for (size_t i = 0; i < n; i++) for (size_t j = 0; j < n; j++) far_[i * n + j] = std::min(far_[i * n + j], far_[i * n + k] + far_[k * n + j]);
+        }
+        P2 first(const P2& a, const P2& b) const {
+            if (free(a, b)) return b;
+            const size_t n = corners.size();
+            float to[32], best = 1e9f;
+            P2 way = b;
+            for (size_t j = 0; j < n; j++) to[j] = free(corners[j], b) ? std::hypot(corners[j][0] - b[0], corners[j][1] - b[1]) : 1e9f;
+            for (size_t i = 0; i < n; i++) {
+                const float d = std::hypot(corners[i][0] - a[0], corners[i][1] - a[1]);
+                if (d < 0.2f || !free(a, corners[i])) continue;
+                for (size_t j = 0; j < n; j++) if (d + far_[i * n + j] + to[j] < best) best = d + far_[i * n + j] + to[j], way = corners[i];
+            }
+            return way;
+        }
+    };
+    static const Ways& ways(bool up) {
+        static const std::array<Ways, 2> all = [] {
+            std::array<Ways, 2> w;
+            auto add = [](Ways& to, std::vector<P2> q, float away) {
+                P2 m{0, 0};
+                for (const P2& p : q) m[0] += p[0] / float(q.size()), m[1] += p[1] / float(q.size());
+                for (const P2& p : q) { const float l = std::hypot(p[0] - m[0], p[1] - m[1]); to.corners.push_back({p[0] + (p[0] - m[0]) / l * away, p[1] + (p[1] - m[1]) / l * away}); }
+                to.blocks.push_back(std::move(q));
+            };
+            for (const auto& q : platform()) add(w[0], q, 3.5f);
+            add(w[0], {mosque().begin(), mosque().end()}, 3);
+            std::vector<P2> rock;
+            for (int i = 0; i < 8; i++) rock.push_back({kRock[0] + 29.5f * std::cos(float(i) * kPi / 4), kRock[1] + 29.5f * std::sin(float(i) * kPi / 4)});
+            add(w[1], rock, 1.5f), add(w[1], {{-43.2f, -17.8f}, {-46.2f, -2.6f}, {-67, -6}, {-64, -22}}, 1.5f);
+            add(w[1], {{-31.5f, 100.5f}, {-31.2f, 96}, {-25.1f, 96.7f}, {-25.7f, 101.2f}}, 1.2f), add(w[1], {{10.5f, 105.8f}, {10.9f, 102.2f}, {18.8f, 103.2f}, {18.2f, 106.8f}}, 1.2f);  // two small cuts in the northern edge
+            // a corner is of use only where one can stand
+            std::erase_if(w[0].corners, [](const P2& c) { return !in(kCourt, 6, c[0], c[1]) || onPlatform(c[0], c[1], 0.8f) || in(mosque().data(), 4, c[0], c[1], 0.8f); });
+            std::erase_if(w[1].corners, [](const P2& c) { return !onPlatform(c[0], c[1], -0.5f); });
+            w[0].ready(), w[1].ready();
+            return w;
+        }();
+        return all[up ? 1 : 0];
+    }
+    P2 next(One& o) const {
+        if (o.stair >= 0) return end(o.stair, !o.up);
+        if (!o.sure) o.way = ways(o.up).first({o.x, o.y}, o.up == o.to ? P2{o.tx, o.ty} : end(o.via, o.up)), o.sure = true;
+        return o.way;
+    }
+    void line() {  // those who are here take the first places
+        lined_ = true;
+        int n = 0;
+        for (One& o : all_) if (o.stair < 0) o.mode = Row, toward(o, slot(n++), false);
+    }
+};
+
 }  // namespace crowd

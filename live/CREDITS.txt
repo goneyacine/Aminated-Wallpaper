@@ -17,9 +17,9 @@ Changes: treble reduced and a light echo added so that it sounds far away. Every
 Cars: "Generic passenger car pack" by Comrade1280, sketchfab.com, license CC BY 4.0 (creativecommons.org/licenses/by/4.0).
 Changes: recolored, simplified and painted over.
 
-The other worlds: outlines of buildings, minarets, piers and streets in Makkah, Madinah and Algiers are from OpenStreetMap,
+The other worlds: outlines of buildings, minarets, piers and streets in Makkah, Madinah, Algiers and Al-Quds are from OpenStreetMap,
 (c) OpenStreetMap contributors, openstreetmap.org/copyright, Open Database License.
-Heights of the ground around the bay of Algiers: Terrain Tiles on AWS (registry.opendata.aws/terrain-tiles), based on SRTM and other public data.
+Heights of the ground around the bay of Algiers and in Al-Quds: Terrain Tiles on AWS (registry.opendata.aws/terrain-tiles), based on SRTM and other public data.
 The cover of the Kaaba shows only a gold pattern, because its real writing is Quran and must not be imitated.
 In the pixel and blueprint worlds the mushaf shows empty framed pages, so that no Quran text is shown unreadable.
 

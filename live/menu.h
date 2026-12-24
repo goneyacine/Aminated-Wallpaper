@@ -133,7 +133,7 @@ private:
         const float gap = 8, w = (kWide - 2 * P - 3 * gap) / 4, h = w * 9 / 16;
         int cell = 0;
         for (size_t i = 0; i < worlds.size(); i++) {
-            const int span = i ? 1 : 2;
+            const int span = i || worlds.size() % 4 == 0 ? 1 : 2;  // the first one is wide where that fills the rows
             const float x = P + float(cell % 4) * (w + gap), top = y + float(cell / 4) * (h + 27);
             items_.push_back({{x, top, x + w * float(span) + gap * float(span - 1), top + h}, WorldTile, 0, int(i), worlds[i].name});
             cell += span;

@@ -15,6 +15,7 @@ cbuffer PlaceFrame : register(b3) {
     float4 crowd;       // how many, the eye on the map: east and north, cosine of the heading
     float4 crowd2;      // sine of the heading, height of the ground below the eye, prayer glow, wet ground
     float4 shadow_;     // where a shadow of a grown person falls: right, forward, how strong it is
+    float4 flagAt;      // the flag on the table: left, top, right, bottom of the cloth in the room picture
 };
 Texture2D farDay : register(t0); Texture2D farSunA : register(t1); Texture2D farSunB : register(t2); Texture2D farNight : register(t3);
 Texture2D farInfo : register(t4); Texture2D<float> farDepth : register(t5);
@@ -280,18 +281,28 @@ float4 PSRoomFront(Full i) : SV_Target {
     float4 info = nearInfo.SampleLevel(Linear, p, 0);
     if (info.x > 0.18 && info.x < 0.32) p += (noiseTex.SampleLevel(Wrap, p * 5 + step_.w * float2(0.05, 0.03), 0).rg - 0.5) * 0.0036 * sky_.z * roomPitch.w, info = nearInfo.SampleLevel(Linear, p, 0);
     float cover = info.z;
+    float3 folds = 1;
+    [branch] if (flagAt.z > 0 && p.x > flagAt.x && p.x < flagAt.z + 0.01 && p.y > flagAt.y - 0.03 && p.y < flagAt.w + 0.03) {  // the cloth waves, more toward its free end. The pole stands still
+        float u = saturate((p.x - flagAt.x) / (flagAt.z - flagAt.x)), wind = 0.42 + 0.58 * saturate(sky_.z * 0.8), free_ = pow(u, 0.8) * wind;
+        float a = u * 7.0 - step_.w * (1.9 + 1.1 * wind), b = u * 11.5 - step_.w * 3.1 + p.y * 40 + 1.3;
+        float2 q = p + float2((1 - cos(a)) * 0.0012 * u, sin(a) * 0.0088 + sin(b) * 0.0026 - 0.0060 * u) * float2(1, free_);
+        float4 there = nearInfo.SampleLevel(Linear, q, 0);
+        if (there.x > 0.015 && there.x < 0.18) p = q, info = there, cover = there.z, folds = (1 + free_ * (0.30 * cos(a) + 0.12 * cos(b))) * float3(1.16, 1.27, 1.44);  // thin white cloth, brighter than the paper beside it
+        else if (info.x > 0.015 && info.x < 0.18) cover = 0, folds = 0;  // here one now looks past the cloth, out of the window
+    }
     float3 c = 0;
     [branch] if (cover < 0.997) {
         float2 bend = roomPitch.z > 0 && crowd2.w > 0.02 ? dropsOnGlass(i.uv) : 0;
         float3 o = outsideView.SampleLevel(Linear, i.uv + bend, 0).rgb;
         c = fallingStuff(i.uv, o) * (roomPitch.z > 0 ? float3(0.93, 0.95, 0.94) : 1) * (1 - cover);
     }
-    float3 open = nearDay.SampleLevel(Linear, p, 0).rgb;
+    float3 seen = c, open = nearDay.SampleLevel(Linear, p, 0).rgb;
     float3 back = sunLight.rgb * (0.42 * (1 - 0.5 * more.y));  // light that the bright city throws back into the room
     c += open * (dayLight.rgb * 1.12 * dayLight.w + back * dayLight.w + float3(0.024, 0.030, 0.050) * mixes.w * (1 - dayLight.w) + float3(0.070, 0.050, 0.030) * mixes.x + float3(0.62, 0.74, 1.0) * more.z * 0.7);
     [branch] if (dayLight.w > 0) c += lerp(nearSunA.SampleLevel(Linear, p, 0).rgb, nearSunB.SampleLevel(Linear, p, 0).rgb, sunLight.w) * sunLight.rgb;
     c += nearLamp.SampleLevel(Linear, p, 0).rgb * mixes.y;
     [branch] if (mixes.z > 0) c += nearFire.SampleLevel(Linear, p, 0).rgb * mixes.z;
+    c = seen + (c - seen) * folds;
     float4 page = nearInfo.SampleLevel(Point, p, 0);
     [branch] if (page.x > 0.35 && page.x < 0.65) {  // the pages of the day, laid on the curved paper. Bright paper, but the ink stays readable
         float2 uv = float2(page.y, 1 - page.w), gx = ddx(uv), gy = ddy(uv);

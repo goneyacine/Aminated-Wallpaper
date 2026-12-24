@@ -587,7 +587,7 @@ def quran_player(place):
     """A radio, or in Makkah and Madinah a television, that plays the Quran. The live program writes on its screen."""
     kind, _, _, _, _, colors_ = player.PLAYERS[place]
     p = player.frame(place)
-    plain("tt_radio_teal", (0.045, 0.200, 0.190), 0.35, 0.0, Coat_Weight=0.4), plain("tt_radio_orange", (0.52, 0.17, 0.030), 0.34, 0.0, Coat_Weight=0.4), plain("tt_radio_sand", (0.42, 0.33, 0.19), 0.55), plain("tt_radio_green", (0.030, 0.120, 0.085), 0.35, 0.0, Coat_Weight=0.4), plain("tt_tv", (0.018, 0.019, 0.021), 0.30, 0.2), plain("case_grey", (0.52, 0.52, 0.49), 0.42)
+    plain("tt_radio_teal", (0.045, 0.200, 0.190), 0.35, 0.0, Coat_Weight=0.4), plain("tt_radio_orange", (0.52, 0.17, 0.030), 0.34, 0.0, Coat_Weight=0.4), plain("tt_radio_sand", (0.42, 0.33, 0.19), 0.55), plain("tt_radio_green", (0.030, 0.120, 0.085), 0.35, 0.0, Coat_Weight=0.4), plain("tt_tv", (0.018, 0.019, 0.021), 0.30, 0.2), plain("case_grey", (0.52, 0.52, 0.49), 0.42), plain("tt_radio_olive", (0.115, 0.125, 0.045), 0.36, 0.0, Coat_Weight=0.4)
     if kind == "tv":
         t, h = player.TV, player.TV["bottom"] + player.TV["w"] * 9 / 16
         w = t["w"] / 2
@@ -714,7 +714,177 @@ def ramadan():
     models.place("potted_plant_01", "tt_plant", (-0.880, 0.420, TOP), 0.24, 0.5)
 
 
-TABLES = {"makkah": makkah, "madinah": madinah, "algiers": algiers, "tower": tower, "cabin": cabin, "desert": desert, "lab": lab, "ramadan": ramadan}
+# ---------------------------------------------------------------- the table at Al-Aqsa
+
+def cloth_picture(name, file, rough=0.92, bump=0.35):
+    if name not in M._made:
+        M._made[name] = M._printed(name, file, rough, (1, 1, 1), bump=bump)
+    return name
+
+
+def flag(place):
+    """The flag of Palestine on a small brass pole. The live program lets the cloth wave."""
+    x, y, z, w, h = player.FLAGS[place]
+    lathe("tt_flag_foot", (x, y, TOP), [(0.001, 0), (0.036, 0), (0.037, 0.005), (0.030, 0.012), (0.012, 0.018), (0.007, 0.030), (0.001, 0.030)], "olive_wood", 64)
+    tube("tt_flag_pole", (x, y, TOP + 0.02), (x, y, z + h + 0.012), 0.0032, "brushed_brass", 0.0028, 20), ball("tt_flag_ball", (x, y, z + h + 0.017), (0.013, 0.013, 0.013), "brushed_brass", 3)
+    n, m, verts, uvs, faces = 60, 24, [], [], []
+    for j in range(m + 1):
+        for i in range(n + 1):
+            u, v = i / n, j / m
+            verts.append((x + 0.004 + w * u, y - 0.004 + 0.010 * u ** 0.7 * math.sin(u * 8.5 + v * 0.8), z + h * v)), uvs.append((u, v))
+    for j in range(m):
+        for i in range(n):
+            k = j * (n + 1) + i
+            faces.append((k, k + 1, k + n + 2, k + n + 1))
+    add("tt_flag", verts, faces, cloth_picture("flag_palestine", "flag_palestine.png", 0.75, 0.05), smooth=True, uvs=uvs)
+    for q in (0.004, h - 0.004):
+        ball("tt_flag_ring", (x, y, z + q), (0.0095, 0.0095, 0.0060), "brushed_brass", 2)
+
+
+def spread_cloth(name, x, y, w, d, mat, turn=0.0, lift=0.0010, repeat=(1, 1), sag=0.0, wave=0.0012, fringe=None):
+    """A cloth lying on the table or over something; `sag` lets its edges hang."""
+    c, s, n, verts, uvs, faces = math.cos(turn), math.sin(turn), 40, [], [], []
+    for j in range(n + 1):
+        for i in range(n + 1):
+            u, v = i / n, j / n
+            a, b = (u - 0.5) * w, (v - 0.5) * d
+            out = max(abs(u - 0.5), abs(v - 0.5)) * 2
+            verts.append((x + a * c - b * s, y + a * s + b * c, TOP + lift + wave * (0.5 + 0.5 * math.sin(a * 23 + 4 * v) * math.sin(b * 19 + 3 * u)) ** 3 - sag * max(0.0, out - 0.93) ** 2 / 0.0049)), uvs.append((u * repeat[0], v * repeat[1]))
+    for j in range(n):
+        for i in range(n):
+            k = j * (n + 1) + i
+            faces.append((k, k + 1, k + n + 2, k + n + 1))
+    add(name, verts, faces, mat, smooth=True, uvs=uvs)
+    if fringe:
+        rng = random.Random(4)
+        for q in (-1, 1):
+            for i in range(int(d / 0.0085)):
+                b = -d / 2 + (i + 0.5) * 0.0085
+                a, e = q * w / 2, q * (w / 2 + 0.022 + rng.uniform(-0.003, 0.003))
+                f = b + rng.uniform(-0.003, 0.003)
+                tube("tt_fringe", (x + a * c - b * s, y + a * s + b * c, TOP + lift), (x + e * c - f * s, y + e * s + f * c, TOP + 0.0012), 0.0011, fringe, 0.0007, 6)
+
+
+def kaak(x, y, turn, long=0.250, wide=0.112, r=0.0155, seed=3):
+    """Ka'ak al-Quds: a long ring of bread under sesame."""
+    rng, p, n = random.Random(seed), at(x, y, turn), 72
+    line = []
+    for i in range(n + 1):
+        t = i / n * math.tau
+        line.append((math.copysign(abs(math.cos(t)) ** 0.82, math.cos(t)) * (long / 2 - r), math.copysign(abs(math.sin(t)) ** 0.92, math.sin(t)) * (wide / 2 - r)))
+    sweep("tt_kaak", [p(a, b, r * 0.92) for a, b in line[::3]], [r * (1 + 0.07 * math.sin(i * 1.7)) for i in range(len(line[::3]))], "tt_bread", 22, 6)
+    for _ in range(420):
+        i, a = rng.random() * n, rng.uniform(-1.25, 1.25)
+        (u0, v0), (u1, v1) = line[int(i)], line[int(i) + 1]
+        u, v, l = u0 + (u1 - u0) * (i % 1), v0 + (v1 - v0) * (i % 1), math.hypot(u1 - u0, v1 - v0) or 1
+        nx, ny = (v1 - v0) / l, -(u1 - u0) / l
+        o = ball("tt_sesame", p(u + nx * r * math.sin(a) * 1.0, v + ny * r * math.sin(a), r * 0.92 + r * 1.01 * math.cos(a)), (0.0040, 0.0026, 0.0015), "tt_sesame_seed", 1)
+        o.rotation_euler = (0, a * 0.8, rng.random() * 3)
+
+
+def dish(x, y, r, mat, fill, h=0.022, lift=0.0, heap=0.0):
+    lathe("tt_dish", (x, y, TOP + lift), [(0.001, 0), (r * 0.55, 0), (r * 0.60, 0.003), (r * 0.94, h * 0.75), (r, h), (r * 0.95, h), (r * 0.80, h * 0.55), (0.001, h * 0.32)], mat, 64)
+    lathe("tt_dish_fill", (x, y, TOP + lift), [(0.001, h * 0.72 + heap), (r * 0.45, h * 0.72 + heap * 0.65), (r * 0.88, h * 0.72)], fill, 48)
+
+
+def olives(x, y, r, mat, lift=0.0, seed=5):
+    rng = random.Random(seed)
+    dish(x, y, r, mat, "tt_olive_dark", 0.030, lift)
+    for i in range(34):
+        a, d = i * 2.4, r * 0.78 * math.sqrt(i / 34)
+        o = ball("tt_olive", (x + d * math.cos(a), y + d * math.sin(a), TOP + lift + 0.031 - 0.007 * (d / r) ** 2 + rng.uniform(-0.002, 0.003)), (0.0215, 0.0160, 0.0155), ("tt_olive_green", "tt_olive_green", "tt_olive_dark")[i % 3], 3)
+        o.rotation_euler = (rng.uniform(-0.5, 0.5), rng.uniform(-0.5, 0.5), rng.random() * 3)
+
+
+def oil(x, y, r=0.029, h=0.215):
+    """Olive oil in a bottle with a cork."""
+    lathe("cup_glass", (x, y, TOP), [(0.001, 0.0006), (r * 0.92, 0.0006), (r, 0.006), (r, h * 0.55), (r * 0.80, h * 0.68), (r * 0.40, h * 0.80), (r * 0.36, h * 0.95), (r * 0.44, h * 0.96), (r * 0.44, h), (r * 0.30, h), (r * 0.28, h * 0.80), (r * 0.90, h * 0.54), (r * 0.92, 0.008), (0.001, 0.007)], "glass", 60)
+    lathe("tt_oil", (x, y, TOP), [(0.001, 0.0078), (r * 0.91, 0.0092), (r * 0.91, h * 0.535), (r * 0.74, h * 0.655), (0.001, h * 0.655)], "tt_oil", 60), lathe("tt_cork", (x, y, TOP), [(r * 0.29, h * 0.93), (r * 0.36, h * 1.055), (0.001, h * 1.060)], "tt_cork", 30)
+
+
+def oranges(x, y, bowl, inside, r=0.092):
+    """Oranges from Jaffa, some with their leaves."""
+    plain("tt_orange", (0.70, 0.22, 0.020), 0.42)
+    lathe("tt_bowl", (x, y, TOP), [(0.001, 0), (r * 0.45, 0), (r * 0.48, 0.006), (r * 0.80, 0.022), (r, 0.052), (r * 0.98, 0.053), (r * 0.76, 0.026), (r * 0.40, 0.011), (0.001, 0.010)], bowl, 84), lathe("tt_bowl_in", (x, y, TOP + 0.0006), [(r * 0.975, 0.0525), (r * 0.77, 0.0266), (r * 0.40, 0.0116), (0.001, 0.0106)], inside, 84)
+    shoots = []
+    for i, (a, d, up, s) in enumerate(((0.3, 0.046, 0.047, 0.070), (2.4, 0.047, 0.047, 0.072), (4.5, 0.046, 0.047, 0.069), (1.3, 0.010, 0.098, 0.071))):
+        q = Vector((x + d * math.cos(a), y + d * math.sin(a), TOP + up))
+        ball("tt_orange", q, (s, s, s * 0.95), "tt_orange", 4), ball("tt_navel", q + Vector((0.004, -0.004, s * 0.462)), (0.007, 0.007, 0.004), "stem", 2)
+        if i != 1:
+            shoots += [(q + Vector((0.004, -0.004, s * 0.47)), (math.cos(a + k), math.sin(a + k), 0.35), 0.046, 0.020, 0.8) for k in ((0.4, 2.3) if i == 3 else (0.4,))]
+    desk_items.leaves("tt_orange_leaf", "leaf_soft", shoots)
+
+
+def olive_branch(x, y, vase, tall=0.120, seed=9):
+    """Twigs of an olive tree in a jug. Their leaves stir in the wind."""
+    rng = random.Random(seed)
+    lathe("tt_vase", (x, y, TOP), [(0.001, 0), (0.024, 0), (0.028, 0.004), (0.040, tall * 0.36), (0.034, tall * 0.70), (0.018, tall * 0.88), (0.023, tall), (0.0205, tall), (0.015, tall * 0.88), (0.001, tall * 0.7)], vase, 84)
+    shoots = []
+    for i in range(6):
+        a, lean = i * 2.4 + 0.5, 0.045 + 0.022 * (i % 3)
+        root = Vector((x, y, TOP + tall * 0.85))
+        head = root + Vector((lean * math.cos(a) * 1.5, lean * math.sin(a), 0.150 + 0.030 * math.sin(i * 1.9)))
+        mid = root.lerp(head, 0.5) + Vector((0, 0, 0.020))
+        path("tt_twig", [root, mid, head], 0.0014, "stem")
+        for k in range(15):
+            t = 0.18 + 0.82 * k / 14
+            q = root * (1 - t) ** 2 + (mid * 2 - (root + head) / 2) * 2 * t * (1 - t) + head * t * t
+            b = a + (1 if k % 2 else -1) * rng.uniform(0.7, 1.5)
+            shoots.append((q, (math.cos(b), math.sin(b), rng.uniform(0.2, 0.9)), rng.uniform(0.036, 0.048), 0.0095, 0.35))
+            if k % 5 == 3:
+                ball("tt_olive", q + Vector((0.004, -0.006, -0.012)), (0.0100, 0.0100, 0.0145), "tt_olive_green" if k % 2 else "tt_olive_dark", 2)
+    desk_items.leaves("tt_olive_leaf", "leaf_olive", shoots)
+
+
+def carved_dome(x, y, s=0.052):
+    """The Dome of the Rock as the carvers of the old city make it from olive wood."""
+    z = [(s * 1.18, 0), (s * 1.18, s * 0.10), (s, s * 0.12), (s, s * 0.62), (s * 1.04, s * 0.64), (s * 1.04, s * 0.70), (s * 0.52, s * 0.86)]
+    lathe("tt_carved", (x, y, TOP), z, "olive_wood", 8, False)
+    lathe("tt_carved", (x, y, TOP), [(s * 0.50, s * 0.84), (s * 0.50, s * 1.14), (s * 0.54, s * 1.16)] + [(s * 0.54 * max(0.0, math.cos(t)) ** 0.8 * (1 + 0.035 * math.sin(2.6 * t)), s * (1.17 + 0.68 * math.sin(t))) for t in [i * math.pi / 32 for i in range(17)]], "olive_wood", 64)
+    tube("tt_carved_top", (x, y, TOP + s * 1.84), (x, y, TOP + s * 2.05), 0.0011, "brushed_brass", 0.0006, 10)
+    for i in range(8):  # arches cut into its eight sides
+        a = (i + 0.5) * math.pi / 4
+        for k in (-1, 0, 1):
+            c = Vector((x + (s * 0.924) * math.cos(a) - k * s * 0.22 * math.sin(a), y + (s * 0.924) * math.sin(a) + k * s * 0.22 * math.cos(a), TOP + s * 0.36))
+            box("tt_carved_arch", c, (s * 0.02, s * 0.13, s * 0.30), "walnut", 0.0006, (0, 0, a))
+
+
+def aqsa():
+    plain("tt_bread", (0.46, 0.215, 0.060), 0.55), plain("tt_sesame_seed", (0.74, 0.60, 0.38), 0.6), plain("tt_olive_green", (0.150, 0.170, 0.035), 0.25, 0.0, Coat_Weight=0.4), plain("tt_olive_dark", (0.042, 0.022, 0.024), 0.25, 0.0, Coat_Weight=0.4), plain("tt_zaatar", (0.120, 0.135, 0.040), 0.95)
+    plain("tt_oil", (0.44, 0.36, 0.030), 0.05, 0.0, Transmission_Weight=0.75, IOR=1.47), plain("tt_oil_open", (0.40, 0.33, 0.030), 0.06, 0.0, Coat_Weight=0.6), plain("tt_cork", (0.45, 0.30, 0.17), 0.9), plain("leaf_olive", (0.150, 0.190, 0.105), 0.6), plain("tt_white_cotton", (0.74, 0.72, 0.67), 0.95), plain("tt_red_thread", (0.36, 0.022, 0.026), 0.95)
+    runner, scarf = cloth_picture("tt_tatreez", "tatreez.png"), cloth_picture("tt_keffiyeh", "keffiyeh.png")
+    # breakfast from the old city on an embroidered cloth
+    spread_cloth("tt_runner", -0.705, 0.105, 0.660, 0.330, runner, 0.05, fringe="tt_red_thread")
+    box("tt_board", (-0.770, 0.150, TOP + 0.0085), (0.290, 0.142, 0.014), "olive_wood", 0.006, (0, 0, 0.10)), lathe("tt_board_ring", (-0.640, 0.163, TOP + 0.0152), [(0.0075, 0), (0.0075, 0.0009), (0.0050, 0.0009)], "walnut", 32)
+    before = _top(0.0155)
+    kaak(-0.782, 0.150, 0.12)
+    _top(before)
+    olives(-0.520, 0.205, 0.048, "tt_blue_glaze"), dish(-0.555, 0.100, 0.033, "tt_porcelain", "tt_zaatar", heap=0.005), dish(-0.470, 0.115, 0.031, "tt_porcelain", "tt_oil_open")
+    teapot(-0.330, 0.310, -0.5, "tt_blue_glaze", 0.056)
+    for x, y in ((-0.170, 0.240), (-0.100, 0.305)):
+        tea_glass(x, y)
+        desk_items.leaves("tt_sage", "leaf_soft", [(Vector((x + 0.004, y - 0.004, TOP + 0.052)), (0.5, -0.4, 0.9), 0.030, 0.011, 0.5), (Vector((x - 0.004, y, TOP + 0.052)), (-0.6, 0.2, 0.9), 0.026, 0.010, 0.5)])
+    oil(-1.010, 0.250)
+    journal(-0.180, -0.130, 0.10, cover="leather_red", seed=12)
+    quote("large", 0.115, 0.500, 0.36, "olive_wood"), quote("wide", -0.600, 0.500, 0.27, "olive_wood"), quote("small", 0.560, 0.500, 0.175, "olive_wood")
+    top = books(0.560, 0.365, [("leather_green", 0.135, 0.195, 0.024, 1.66), ("leather_brown", 0.125, 0.180, 0.016, 1.47)])
+    glasses(0.560, 0.375, top)
+    flag("aqsa")
+    olive_branch(0.800, 0.455, "tt_blue_glaze"), oranges(0.930, 0.285, "tt_blue_glaze", "tt_porcelain"), carved_dome(0.775, 0.245)
+    phone(0.905, -0.185, 0.16), keycard(1.035, -0.150, -0.22, "leather_brown")
+    # the keffiyeh, folded, and a small white cap on it
+    folded(1.090, 0.080, -0.12, "tt_white_cotton", 0.300, 0.215, 3, 0.012)
+    spread_cloth("tt_keffiyeh", 1.090, 0.083, 0.312, 0.226, scarf, -0.12, lift=0.0375, repeat=(0.52, 0.40), sag=0.010, wave=0.0025, fringe="tt_white_cotton"), white_cap(1.115, 0.110, TOP + 0.0395)
+
+
+def _top(z):
+    """Raises what is made next, to stand on something. Returns what puts it back."""
+    global TOP
+    old, TOP = TOP, z if z > 0.5 else TOP + z
+    return old
+
+
+TABLES = {"aqsa": aqsa, "makkah": makkah, "madinah": madinah, "algiers": algiers, "tower": tower, "cabin": cabin, "desert": desert, "lab": lab, "ramadan": ramadan}
 
 
 def lay(place):

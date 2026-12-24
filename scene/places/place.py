@@ -10,7 +10,7 @@ OVERSCAN = 2048 / 1920 if export else 1
 random.seed(7)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
-LAT, LON = {'makkah': (21.42251, 39.82617), 'madinah': (24.46780, 39.61115), 'algiers': (36.7851, 3.0605), 'ramadan': (36.7851, 3.0605)}.get(city, (47.0, 0.0))     # invented places lie somewhere in the north
+LAT, LON = {'makkah': (21.42251, 39.82617), 'madinah': (24.46780, 39.61115), 'algiers': (36.7851, 3.0605), 'ramadan': (36.7851, 3.0605), 'aqsa': (31.7780, 35.2354)}.get(city, (47.0, 0.0))     # invented places lie somewhere in the north
 kx = math.cos(math.radians(LAT)) * 111320
 MAP = []
 known = os.path.join(HERE, 'data', city + '.json')
@@ -160,7 +160,7 @@ if HAZE and not export:                                       # far things fade 
 for name, (vs, fs) in GEO.items():
     if not vs: continue
     me = bpy.data.meshes.new(name); me.from_pydata(vs, [], fs); me.materials.append(MATS[name]); me.validate(); ob = bpy.data.objects.new(name, me); scene.collection.objects.link(ob)
-    if name in ('green', 'gold', 'lead', 'cloth', 'silver'): me.shade_smooth()
+    if name in ('green', 'gold', 'cloth', 'silver', 'dome_grey') or name == 'lead' and city != 'aqsa': me.shade_smooth()
 
 cam = bpy.data.cameras.new('cam'); co = bpy.data.objects.new('cam', cam); scene.collection.objects.link(co); scene.camera = co; co.location = C
 co.rotation_euler = (math.pi / 2, 0, math.atan2(target[1] - C[1], target[0] - C[0]) - math.pi / 2); cam.lens = 36 * f / 1600 / OVERSCAN; cam.shift_y = 0 if hz is None else (hz - 450) / 1600 / OVERSCAN; cam.clip_end = 20000

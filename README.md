@@ -8,11 +8,13 @@ A live desktop wallpaper for Windows, written in C++. A warm study desk in front
 
 A 45-second video of the desk is in [docs/living-desk.mp4](docs/living-desk.mp4).
 
-**Ten more worlds**, all with the mushaf on the table: an electronics lab, a balcony in Algiers, a Ramadan night, pixel art, a snowy cabin, a blueprint, the desert, a fire watchtower, Makkah and Madinah.
+**Eleven more worlds**, all with the mushaf on the table: an electronics lab, a balcony in Algiers, a Ramadan night, pixel art, a snowy cabin, a blueprint, the desert, a fire watchtower, Makkah, Madinah and Al-Aqsa.
 
-![The ten other worlds](docs/pictures/ten-worlds.jpg)
+![The eleven other worlds](docs/pictures/eleven-worlds.jpg)
 
 ![Makkah from the hotel room, at Maghrib](docs/pictures/makkah.jpg)
+
+![Al-Aqsa from the Mount of Olives, with the flag of Palestine on the table](docs/pictures/aqsa.jpg)
 
 ## Install
 
@@ -39,7 +41,7 @@ The first time, its panel opens by itself: choose your world. Later, double-clic
 - **A desk you can touch.** Drag the mug, pen, calculator, notes, prayer beads, glasses, notebook and tablet. Click the lamp or the candle. The robot arm follows your mouse, plants sway, and you can wipe the wet window. Nothing can be moved onto the mushaf.
 - **A laptop at work.** A terminal shows Claude Code writing firmware and shaders. All of it is made up, and the script is in `live/data/terminal.txt`.
 - **Mushaf and wall texts.** Two new mushaf pages every day (riwayat Warsh). One wall note changes every five minutes, the verses once a day.
-- **Prayer times** for 28 cities, Algiers first. The mosque shines brighter at all five prayers. A soft adhan plays for all except Fajr.
+- **Prayer times** for 29 cities, Algiers first. The mosque shines brighter at all five prayers. A soft adhan plays for all except Fajr.
 - **Quran.** A radio in every world, a television with the live channels in Makkah and Madinah: 21 reciters, all surahs, in order or shuffled. Plays from the internet, only when you press play.
 - **More worlds.** The same desk as pixel art or as a living blueprint, and real places seen from a room: see [docs/design-3-ten-worlds.md](docs/design-3-ten-worlds.md).
 - **Behind your icons.** It pauses when a window covers the desktop. It can start with Windows and also works as a screensaver.

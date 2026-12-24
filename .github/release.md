@@ -1,4 +1,4 @@
-A living wallpaper for Windows 10 and 11: eleven worlds, real prayer times, and the Quran in every world.
+A living wallpaper for Windows 10 and 11: twelve worlds, real prayer times, and the Quran in every world.
 
 **The quick way:** Start menu, type `cmd`, Enter, paste this line, Enter:
 

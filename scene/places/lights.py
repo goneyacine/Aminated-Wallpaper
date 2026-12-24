@@ -10,7 +10,7 @@ from mathutils import Vector
 
 SHARES = (0.04, 0.27, 0.50, 0.73, 0.96)  # when the five suns shine, as shares of the day. The same numbers are in live/place.h
 PAGES = {"mushaf_right": 0.4, "mushaf_left": 0.6, "live_screen": 0.70, "live_laptop": 0.79, "note_large": 0.85, "note_wide": 0.92, "note_small": 1.0}  # the live program lays the pages of the day and the changing texts on these
-KINDS = {"sea": 0.5, "leaf": 0.25, "pine": 0.25, "glass": 0.75, "kiswa": 0.37}  # what moves by itself, by the first word of the material
+KINDS = {"sea": 0.5, "leaf": 0.25, "pine": 0.25, "glass": 0.75, "kiswa": 0.37, "flag": 0.12}  # what moves by itself, by the first word of the material
 
 
 def suns(lat, heading):

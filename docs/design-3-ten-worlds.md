@@ -26,6 +26,7 @@ Approved by "go ahead" on the evening of 24 December, before the sketches were s
 | 8 | Fire watchtower | A cabin above an endless forest | sea of fog, lightning, rain, wind |
 | 9 | Makkah | The Kaaba from a room in the Safa tower | haze, dust, rain, storm |
 | 10 | Madinah | The Prophet's Mosque ﷺ and the Green Dome, from the hotel row to the south | haze, dust, rain, storm |
+| 11 | Al-Aqsa | The whole Haram with the Dome of the Rock and the Qibli mosque, from a hotel on the Mount of Olives. The flag of Palestine stands on the table | wind, mist, drizzle, rain, storm, snow |
 
 Ramadan has string lights and no fanous, because you did not want the fanous and Ottoman style earlier **(my call)**.
 
@@ -45,12 +46,18 @@ Outlines and positions come from OpenStreetMap (© contributors, ODbL), ground h
 | Green Dome | 16.7 m wide | map; its height above the roof is estimated from pictures: **to confirm** |
 | Umbrellas | 25.5 m wide, 15.3 m open, 21.7 m closed | SL Rasch, their builder |
 | Great Mosque of Algiers | minaret 265 m | several sources |
+| Dome of the Rock | octagon with sides of about 20.6 m from the map, 34 m high, dome 20.4 m across inside; outside it is modelled 22 m wide, **my estimate** | map, Wikipedia |
+| Qibli mosque | 55.5 × 82 m, roof 20 m, dome 35 m | map |
+| Minarets of Al-Aqsa | Ghawanima 38.5 m, Bab al-Silsila 35 m, Fakhriyya 23 m; Bab al-Asbat about 28.5 m, **to confirm** | Wikipedia; positions of the first and last estimated |
+| Platform of the Rock | its real outline with the recesses of the stairs, 4.2 m above the esplanade | map, elevation data |
+| Old City | 2,600 real outlines; most have no height in the map, so 2 to 4 floors are assumed | map |
 | Casbah, port | about 2,000 real outlines; most have no height in the map, so 2 to 4 floors are assumed | map |
 
-**The writing on the Kaaba's cover is Quran.** It is not imitated: the sketch shows only a gold pattern, and the finished version gets the true text or stays a pattern until you have checked it.
+**The writing on the Kaaba's cover is Quran.** It is not imitated: the sketch shows only a gold pattern, and the finished version gets the true text or stays a pattern until you have checked it. The same holds for the tile band around the Dome of the Rock: a quiet pattern, no imitated verses.
 
 ## Added on 24 December, after the first plan
 
+- **Al-Aqsa.** People come through the real gates, climb the real stairs to the Dome of the Rock and stand in rows in front of the Qibli mosque. Prayer times for Al-Quds use 18° for Fajr and Isha; on 24 December they are within a minute of the calendar of the mosque itself. The flag on the table waves by itself, more when there is wind.
 - **People in Makkah and Madinah.** Small moving figures, because they are far away. Their number follows the prayer times of the chosen city: they come before the adhan, stand in rows, circle the Kaaba between the prayers, and are few in the middle of the night. More come on Fridays. Umbrellas in rain and strong sun.
 - **Richer mosques.** Photographed marble, carved galleries, minarets with balconies, sliding domes, lamp posts, carpets on the roofs.
 - **Moving things there.** The cover of the Kaaba stirs in the wind. The great umbrellas of Madinah open an hour after sunrise and fold an hour before sunset, in about three minutes, and close in a storm.
