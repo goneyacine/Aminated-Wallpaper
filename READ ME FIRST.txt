@@ -16,8 +16,10 @@ From now on it starts together with Windows.
 
 USE
 
-- Click the Rainy Desk icon next to the clock. It may be hidden behind the small arrow there.
-  The panel opens: choose a world, the time of day, the weather and your city.
+- Open the panel: double-click "Rainy Desk menu" on the desktop, or click its icon next to the clock.
+  Windows often hides that icon behind the small arrow (^) there. You can drag it out.
+  In the panel you choose a world, the time of day, the weather and your city.
+  The very first time it opens by itself.
 - The city for the prayer times, the adhan and the sun is taken from the time zone of your computer.
   Choose your own city in the panel.
 - Quran: press the buttons of the radio or television on the table, or use the panel.

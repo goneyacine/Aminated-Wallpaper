@@ -40,12 +40,17 @@ public:
     bool open() const { return window_ && IsWindowVisible(window_); }
     HWND window() const { return window_; }
 
-    void show() {
-        if (open()) { hide(); return; }
-        if (GetTickCount64() - closed_ < 300) return;  // this very click on the tray icon has just closed it
+    void show(bool always = false) {  // always: never closes it
+        if (open()) {
+            if (always) SetForegroundWindow(window_);
+            else if (GetTickCount64() - opened_ > GetDoubleClickTime() + 250) hide();  // the second half of a double click must not close what the first has opened
+            return;
+        }
+        if (!always && GetTickCount64() - closed_ < 300) return;  // this very click on the tray icon has just closed it
         make();
         focus_ = -1, hot_ = -1;
         place();
+        opened_ = GetTickCount64();
         ShowWindow(window_, SW_SHOW), SetForegroundWindow(window_), SetFocus(window_);
         paint();
     }
@@ -88,7 +93,7 @@ private:
     float height_ = 400, scale_ = 1;
     int focus_ = -1, hot_ = -1, frame_ = 0;
     bool dragging_ = false, louding_ = false, busy_ = false;
-    ULONGLONG closed_ = 0;
+    ULONGLONG closed_ = 0, opened_ = 0;
 
     void factories() {
         if (d2d_) return;

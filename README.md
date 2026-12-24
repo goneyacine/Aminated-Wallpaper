@@ -21,14 +21,14 @@ Windows 10 or 11, 64 bit, 3 GB of free space. No administrator needed.
 **The quick way.** Open the Start menu, type `cmd`, press Enter, paste this line and press Enter:
 
 ```
-cmd /c "cd /d %LOCALAPPDATA% && curl -Lo r.zip https://github.com/goneyacine/Aminated-Wallpaper/archive/refs/tags/v2.0.zip && (md RainyDesk 2>nul & tar -xf r.zip -C RainyDesk --strip-components 1) && del r.zip && start RainyDesk\live\RainyDesk.exe --install || pause"
+cmd /c "cd /d %LOCALAPPDATA% && curl -fL -C - -o r.zip https://github.com/goneyacine/Aminated-Wallpaper/releases/latest/download/Rainy-Desk.zip && (md RainyDesk 2>nul & tar -xf r.zip -C RainyDesk --strip-components 1 && start RainyDesk\live\RainyDesk.exe --install & del r.zip)"
 ```
 
-It downloads the program (about 730 MB) into your own user folder and starts it. It becomes the wallpaper, starts with Windows, and takes the city for the prayer times from your time zone. Everything it does stands in the line itself.
+It downloads the program (about 730 MB) into your own user folder and starts it. It becomes the wallpaper, starts with Windows, and takes the city for the prayer times from your time zone. Everything it does stands in the line itself. If the download breaks off, paste the line again: it goes on where it stopped.
 
-**Or by hand.** [Download the zip](https://github.com/goneyacine/Aminated-Wallpaper/archive/refs/tags/v2.0.zip), unpack all of it (right-click, "Extract All..."), and double-click **Start Rainy Desk**. If Windows says "Windows protected your PC", click "More info" and "Run anyway": the program has no paid signature, but its source code is here.
+**Or by hand.** [Download the zip](https://github.com/goneyacine/Aminated-Wallpaper/releases/latest/download/Rainy-Desk.zip), unpack all of it (right-click, "Extract All..."), and double-click **Start Rainy Desk**. If Windows says "Windows protected your PC", click "More info" and "Run anyway": the program has no paid signature, but its source code is here.
 
-Then click its icon next to the clock and choose your world.
+The first time, its panel opens by itself: choose your world. Later, double-click "Rainy Desk menu" on the desktop to open the panel, or click its icon next to the clock (Windows often hides it behind the small arrow there).
 
 **To remove it:** Windows Settings, Apps, "Rainy Desk", Uninstall.
 

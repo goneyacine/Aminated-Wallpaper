@@ -835,7 +835,7 @@ private:
 // What the window procedure and the main loop share.
 static struct App {
     enum Mode { Window, Wallpaper, Saver } mode = Window;
-    int command = 0;        // -1: the panel, -2: the plain menu
+    int command = 0;        // -1: the panel, -2: the plain menu, -3: the panel, and never close it
     bool leave = false, again = false, icon = false;
     POINT mouse{-1, -1};
     UINT taskbar = 0;
@@ -847,7 +847,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == g_app.taskbar && m && g_app.mode == App::Wallpaper) g_app.icon = desktop::tray(h, true);  // Explorer came back
     switch (m) {
         case WM_APP + 1:
-            if (LOWORD(l) == WM_LBUTTONUP) g_app.command = -1;
+            if (LOWORD(l) == WM_LBUTTONUP) g_app.command = w == 3 ? -3 : -1;  // 3: the program was started a second time
             if (LOWORD(l) == WM_RBUTTONUP) g_app.command = -2;
             return 0;
         case WM_DISPLAYCHANGE:  // a new screen size needs a new start
@@ -1076,7 +1076,15 @@ int wmain(int argc, wchar_t** argv) {
     }
     const bool wallpaper = g_app.mode == App::Wallpaper, saver = g_app.mode == App::Saver;
     HANDLE only = wallpaper ? CreateMutexW(nullptr, TRUE, L"RainyDeskWallpaper") : nullptr;
-    if (wallpaper && WaitForSingleObject(only, 8000) == WAIT_TIMEOUT) return 0;  // already running
+    if (wallpaper && WaitForSingleObject(only, 0) == WAIT_TIMEOUT) {
+        if (const HWND running = FindWindowW(L"RainyDesk", L"Rainy Desk menu")) {  // started a second time: open the panel of the one that runs. Its icon is easy to miss
+            DWORD id = 0;
+            GetWindowThreadProcessId(running, &id), AllowSetForegroundWindow(id), PostMessageW(running, WM_APP + 1, 3, WM_LBUTTONUP);
+            return 0;
+        }
+        if (WaitForSingleObject(only, 8000) == WAIT_TIMEOUT) return 0;  // it is just closing, or hangs
+    }
+    const bool firstTime = wallpaper && !fs::exists(home / "settings.ini");
     WNDCLASSW cls{};
     cls.lpfnWndProc = proc, cls.hInstance = GetModuleHandleW(nullptr), cls.lpszClassName = L"RainyDesk", cls.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     RegisterClassW(&cls);
@@ -1156,10 +1164,13 @@ int wmain(int argc, wchar_t** argv) {
     double shift[prayer::Count]{};  // seconds, from settings.ini, for example Asr=2 for two minutes later
     const auto begin = std::chrono::steady_clock::now();
     double last = 0, look = 0;
+    bool greeted = false;
+    auto now0 = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count(); };
     int frames = 0;
     while (!g_app.leave) {
         for (MSG m{}; PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE);) TranslateMessage(&m), DispatchMessageW(&m);
-        if (g_app.command == -1) g_app.command = 0, menu.show();
+        if (g_app.command == -1 || g_app.command == -3) { const bool always = g_app.command == -3; g_app.command = 0, menu.show(always); }
+        if (firstTime && !greeted && now0() > 4) greeted = true, choice.save(settings), menu.show();  // the very first time the panel shows itself
         menu.tick();
         if (g_app.command == -2) {
             g_app.command = 0;

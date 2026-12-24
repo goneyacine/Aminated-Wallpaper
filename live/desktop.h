@@ -133,10 +133,10 @@ inline void useAsSaver(bool on, const Settings& s) {
 // ---- the installed copy: starts with Windows, has an entry in the Start menu and one in the list of apps, from where it can be removed
 inline const wchar_t* title() { return !lstrcmpW(name(), L"RainyDesk") ? L"Rainy Desk" : name(); }
 inline std::wstring entry() { return L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" + std::wstring(name()); }
-inline std::filesystem::path shortcut() {
+inline std::filesystem::path shortcut(bool onDesktop) {  // opens the panel, because the icon next to the clock is easy to miss
     PWSTR at = nullptr;
-    if (FAILED(SHGetKnownFolderPath(FOLDERID_Programs, 0, nullptr, &at))) return {};
-    const std::filesystem::path p = std::filesystem::path(at) / (std::wstring(title()) + L".lnk");
+    if (FAILED(SHGetKnownFolderPath(onDesktop ? FOLDERID_Desktop : FOLDERID_Programs, 0, nullptr, &at))) return {};
+    const std::filesystem::path p = std::filesystem::path(at) / (std::wstring(title()) + (onDesktop ? L" menu.lnk" : L".lnk"));
     CoTaskMemFree(at);
     return p;
 }
@@ -169,11 +169,11 @@ inline void install() {
     Microsoft::WRL::ComPtr<IPersistFile> save;
     if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&link))) && SUCCEEDED(link.As(&save))) {
         link->SetPath(exe), link->SetArguments(L"--wallpaper"), link->SetWorkingDirectory(file.parent_path().c_str());
-        save->Save(shortcut().c_str(), TRUE);
+        for (const bool d : {false, true}) save->Save(shortcut(d).c_str(), TRUE);
     }
     auto put = [&](const wchar_t* key, const std::wstring& v) { RegSetKeyValueW(HKEY_CURRENT_USER, entry().c_str(), key, REG_SZ, v.c_str(), DWORD((v.size() + 1) * sizeof(wchar_t))); };
     const std::wstring quoted = L"\"" + file.wstring() + L"\"";
-    put(L"DisplayName", title()), put(L"DisplayVersion", L"2.0"), put(L"DisplayIcon", file.wstring()), put(L"InstallLocation", file.parent_path().parent_path().wstring());
+    put(L"DisplayName", title()), put(L"DisplayVersion", L"2.1"), put(L"DisplayIcon", file.wstring()), put(L"InstallLocation", file.parent_path().parent_path().wstring());
     put(L"UninstallString", quoted + L" --remove" + (lstrcmpW(name(), L"RainyDesk") ? L" --as " + std::wstring(name()) : L"")), put(L"URLInfoAbout", L"https://github.com/goneyacine/Aminated-Wallpaper");
     const DWORD one = 1, size = 1950000;
     for (const wchar_t* k : {L"NoModify", L"NoRepair"}) RegSetKeyValueW(HKEY_CURRENT_USER, entry().c_str(), k, REG_DWORD, &one, sizeof one);
@@ -192,7 +192,7 @@ inline void remove(const Settings& s, bool ask) {
     n = sizeof v, v[0] = 0;
     const bool installed = RegGetValueW(HKEY_CURRENT_USER, entry().c_str(), L"InstallLocation", RRF_RT_REG_SZ, nullptr, v, &n) == ERROR_SUCCESS && !lstrcmpiW(v, root.c_str());
     if (installed) {
-        DeleteFileW(shortcut().c_str()), RegDeleteTreeW(HKEY_CURRENT_USER, entry().c_str());
+        DeleteFileW(shortcut(false).c_str()), DeleteFileW(shortcut(true).c_str()), RegDeleteTreeW(HKEY_CURRENT_USER, entry().c_str());
         std::error_code none;
         if (!std::filesystem::exists(root / ".git", none)) std::filesystem::remove_all(live / "data", none), std::filesystem::remove_all(live / "cache", none);
     }
