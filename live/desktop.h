@@ -3,6 +3,9 @@
 #include <windows.h>
 #include <dwmapi.h>
 #include <shellapi.h>
+#include <shlobj.h>
+#include <shlwapi.h>
+#include <wrl/client.h>
 
 #include <filesystem>
 #include <string>
@@ -80,14 +83,16 @@ struct Settings {
     void set(const wchar_t* key, int v) const { WritePrivateProfileStringW(L"RainyDesk", key, std::to_wstring(v).c_str(), file.c_str()); }
 };
 
+inline std::wstring& nameNow() { static std::wstring n = L"RainyDesk"; return n; }  // under which Windows knows us; another one only for tests
+inline const wchar_t* name() { return nameNow().c_str(); }
 constexpr const wchar_t* kRun = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-inline bool startsWithWindows() { return RegGetValueW(HKEY_CURRENT_USER, kRun, L"RainyDesk", RRF_RT_REG_SZ, nullptr, nullptr, nullptr) == ERROR_SUCCESS; }
+inline bool startsWithWindows() { return RegGetValueW(HKEY_CURRENT_USER, kRun, name(), RRF_RT_REG_SZ, nullptr, nullptr, nullptr) == ERROR_SUCCESS; }
 inline void startWithWindows(bool on) {
-    if (!on) { RegDeleteKeyValueW(HKEY_CURRENT_USER, kRun, L"RainyDesk"); return; }
+    if (!on) { RegDeleteKeyValueW(HKEY_CURRENT_USER, kRun, name()); return; }
     wchar_t exe[MAX_PATH];
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     const std::wstring line = L"\"" + std::wstring(exe) + L"\" --wallpaper";
-    RegSetKeyValueW(HKEY_CURRENT_USER, kRun, L"RainyDesk", REG_SZ, line.c_str(), DWORD((line.size() + 1) * sizeof(wchar_t)));
+    RegSetKeyValueW(HKEY_CURRENT_USER, kRun, name(), REG_SZ, line.c_str(), DWORD((line.size() + 1) * sizeof(wchar_t)));
 }
 
 // Rainy Desk as the screensaver. What was set before is kept in our settings and comes back when it is switched off.
@@ -123,6 +128,77 @@ inline void useAsSaver(bool on, const Settings& s) {
     if (v.empty()) RegDeleteKeyValueW(HKEY_CURRENT_USER, kScreen, L"SCRNSAVE.EXE");
     else RegSetKeyValueW(HKEY_CURRENT_USER, kScreen, L"SCRNSAVE.EXE", REG_SZ, v.c_str(), DWORD((v.size() + 1) * sizeof(wchar_t)));
     if (on) SystemParametersInfoW(SPI_SETSCREENSAVEACTIVE, TRUE, nullptr, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+}
+
+// ---- the installed copy: starts with Windows, has an entry in the Start menu and one in the list of apps, from where it can be removed
+inline const wchar_t* title() { return !lstrcmpW(name(), L"RainyDesk") ? L"Rainy Desk" : name(); }
+inline std::wstring entry() { return L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" + std::wstring(name()); }
+inline std::filesystem::path shortcut() {
+    PWSTR at = nullptr;
+    if (FAILED(SHGetKnownFolderPath(FOLDERID_Programs, 0, nullptr, &at))) return {};
+    const std::filesystem::path p = std::filesystem::path(at) / (std::wstring(title()) + L".lnk");
+    CoTaskMemFree(at);
+    return p;
+}
+// Asks a copy that is already running to close. It saves everything first. `mine`: only when it runs from this very file.
+inline void closeOther(bool mine = false) {
+    if (mine) {
+        wchar_t exe[MAX_PATH], other[MAX_PATH]{};
+        DWORD id = 0, n = MAX_PATH;
+        GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        GetWindowThreadProcessId(FindWindowW(L"RainyDesk", L"Rainy Desk menu"), &id);
+        const HANDLE p = id ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id) : nullptr;
+        const bool same = p && QueryFullProcessImageNameW(p, 0, other, &n) && !lstrcmpiW(exe, other);
+        if (p) CloseHandle(p);
+        if (!same) return;
+    }
+    for (int i = 0; i < 40; i++) {
+        const HWND h = FindWindowW(L"RainyDesk", L"Rainy Desk menu");
+        if (!h) return;
+        if (!i) PostMessageW(h, WM_CLOSE, 0, 0);
+        Sleep(250);
+    }
+}
+inline void install() {
+    wchar_t exe[MAX_PATH];
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    const std::filesystem::path file = exe;
+    CopyFileW(exe, std::filesystem::path(file).replace_extension(L".scr").c_str(), FALSE);  // the screensaver is the same program
+    startWithWindows(true);
+    Microsoft::WRL::ComPtr<IShellLinkW> link;
+    Microsoft::WRL::ComPtr<IPersistFile> save;
+    if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&link))) && SUCCEEDED(link.As(&save))) {
+        link->SetPath(exe), link->SetArguments(L"--wallpaper"), link->SetWorkingDirectory(file.parent_path().c_str());
+        save->Save(shortcut().c_str(), TRUE);
+    }
+    auto put = [&](const wchar_t* key, const std::wstring& v) { RegSetKeyValueW(HKEY_CURRENT_USER, entry().c_str(), key, REG_SZ, v.c_str(), DWORD((v.size() + 1) * sizeof(wchar_t))); };
+    const std::wstring quoted = L"\"" + file.wstring() + L"\"";
+    put(L"DisplayName", title()), put(L"DisplayVersion", L"2.0"), put(L"DisplayIcon", file.wstring()), put(L"InstallLocation", file.parent_path().parent_path().wstring());
+    put(L"UninstallString", quoted + L" --remove" + (lstrcmpW(name(), L"RainyDesk") ? L" --as " + std::wstring(name()) : L"")), put(L"URLInfoAbout", L"https://github.com/goneyacine/Aminated-Wallpaper");
+    const DWORD one = 1, size = 1950000;
+    for (const wchar_t* k : {L"NoModify", L"NoRepair"}) RegSetKeyValueW(HKEY_CURRENT_USER, entry().c_str(), k, REG_DWORD, &one, sizeof one);
+    RegSetKeyValueW(HKEY_CURRENT_USER, entry().c_str(), L"EstimatedSize", REG_DWORD, &size, sizeof size);
+}
+// Undoes all of it. The large picture files go too, but only from a folder that was really installed. This small program cannot delete itself.
+inline void remove(const Settings& s, bool ask) {
+    if (ask && MessageBoxW(nullptr, L"Remove Rainy Desk from this computer?", title(), MB_YESNO | MB_ICONQUESTION) != IDYES) return;
+    closeOther(true);
+    wchar_t exe[MAX_PATH], v[MAX_PATH * 2]{};
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    const std::filesystem::path live = std::filesystem::path(exe).parent_path(), root = live.parent_path();
+    if (isSaver()) useAsSaver(false, s);
+    DWORD n = sizeof v;
+    if (RegGetValueW(HKEY_CURRENT_USER, kRun, name(), RRF_RT_REG_SZ, nullptr, v, &n) == ERROR_SUCCESS && StrStrIW(v, exe)) startWithWindows(false);
+    n = sizeof v, v[0] = 0;
+    const bool installed = RegGetValueW(HKEY_CURRENT_USER, entry().c_str(), L"InstallLocation", RRF_RT_REG_SZ, nullptr, v, &n) == ERROR_SUCCESS && !lstrcmpiW(v, root.c_str());
+    if (installed) {
+        DeleteFileW(shortcut().c_str()), RegDeleteTreeW(HKEY_CURRENT_USER, entry().c_str());
+        std::error_code none;
+        if (!std::filesystem::exists(root / ".git", none)) std::filesystem::remove_all(live / "data", none), std::filesystem::remove_all(live / "cache", none);
+    }
+    if (!ask) return;
+    MessageBoxW(nullptr, L"Rainy Desk is removed. A small folder is left. You can delete it now.", title(), MB_OK | MB_ICONINFORMATION);
+    ShellExecuteW(nullptr, L"open", root.parent_path().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
 enum { Rain = 1, Adhan, Loud25, Loud50, Loud75, Loud100, Pause, Icons, Start, Saver, Credits, Quit, Tidy, Touching };

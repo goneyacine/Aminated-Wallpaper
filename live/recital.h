@@ -89,13 +89,13 @@ public:
     bool changed = false;  // source, surah, order or volume is another now: worth saving
 
     Recital() = default;
-    ~Recital() { stop(); if (started_) MFShutdown(); }
+    ~Recital() { stop(); if (started_) mf_.end(); }
     Recital(const Recital&) = delete;
     Recital& operator=(const Recital&) = delete;
 
     void play() {
         close();
-        if (!started_) { if (FAILED(MFStartup(MF_VERSION, MFSTARTUP_LITE))) { broken_ = wanted_ = true, since_ = GetTickCount64(); return; } started_ = true; }
+        if (!started_) { if (!mf_.start || !mf_.end || !mf_.attributes || FAILED(mf_.start(MF_VERSION, MFSTARTUP_LITE))) { broken_ = wanted_ = true, since_ = GetTickCount64(); return; } started_ = true; }
         broken_ = !open(), wanted_ = true, held_ = false, since_ = GetTickCount64();
     }
     void stop() { close(), wanted_ = held_ = false; }
@@ -166,6 +166,12 @@ public:
     bool seen() const { return seen_; }  // a picture has arrived since play was pressed
 
 private:
+    struct Media {  // asked for at run time: some editions of Windows come without it, and then only the recitation is missing
+        HMODULE dll = LoadLibraryW(L"mfplat.dll");
+        decltype(&MFStartup) start = dll ? reinterpret_cast<decltype(&MFStartup)>(reinterpret_cast<void*>(GetProcAddress(dll, "MFStartup"))) : nullptr;
+        decltype(&MFShutdown) end = dll ? reinterpret_cast<decltype(&MFShutdown)>(reinterpret_cast<void*>(GetProcAddress(dll, "MFShutdown"))) : nullptr;
+        decltype(&MFCreateAttributes) attributes = dll ? reinterpret_cast<decltype(&MFCreateAttributes)>(reinterpret_cast<void*>(GetProcAddress(dll, "MFCreateAttributes"))) : nullptr;
+    } mf_;
     struct Listener : IMFMediaEngineNotify {
         std::atomic<ULONG> count{1};
         std::atomic<bool> ready{false}, bad{false}, ended{false};
@@ -200,7 +206,7 @@ private:
     bool open() {
         Microsoft::WRL::ComPtr<IMFMediaEngineClassFactory> f;
         Microsoft::WRL::ComPtr<IMFAttributes> a;
-        if (FAILED(CoCreateInstance(CLSID_MFMediaEngineClassFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&f))) || FAILED(MFCreateAttributes(&a, 2))) return false;
+        if (FAILED(CoCreateInstance(CLSID_MFMediaEngineClassFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&f))) || FAILED(mf_.attributes(&a, 2))) return false;
         listener_.Attach(new Listener);
         a->SetUnknown(MF_MEDIA_ENGINE_CALLBACK, listener_.Get()), a->SetUINT32(MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT, 87 /* DXGI_FORMAT_B8G8R8A8_UNORM */);
         if (FAILED(f->CreateInstance(now().kind == Source::Tv ? 0 : MF_MEDIA_ENGINE_AUDIOONLY, a.Get(), &engine_))) return false;

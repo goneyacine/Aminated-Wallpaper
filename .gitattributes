@@ -2,3 +2,24 @@
 *.tex binary
 *.bin binary
 *.npz binary
+*.exe binary
+
+# The zip that GitHub makes of a version is the ready-made download: only what the program needs.
+# To build it yourself, clone the repository instead.
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/README.md export-ignore
+/assets export-ignore
+/docs export-ignore
+/scene export-ignore
+/tests export-ignore
+/text export-ignore
+/tools-src export-ignore
+/get-sketchfab-models.ps1 export-ignore
+/live/*.h export-ignore
+/live/*.cpp export-ignore
+/live/*.py export-ignore
+/live/*.sh export-ignore
+/live/*.rc export-ignore
+/live/*.ico export-ignore
+/live/worlds.json export-ignore

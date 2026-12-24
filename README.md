@@ -14,6 +14,24 @@ A 45-second video of the desk is in [docs/living-desk.mp4](docs/living-desk.mp4)
 
 ![Makkah from the hotel room, at Maghrib](docs/pictures/makkah.jpg)
 
+## Install
+
+Windows 10 or 11, 64 bit, 3 GB of free space. No administrator needed.
+
+**The quick way.** Open the Start menu, type `cmd`, press Enter, paste this line and press Enter:
+
+```
+cmd /c "cd /d %LOCALAPPDATA% && curl -Lo r.zip https://github.com/goneyacine/Aminated-Wallpaper/archive/refs/tags/v2.0.zip && (md RainyDesk 2>nul & tar -xf r.zip -C RainyDesk --strip-components 1) && del r.zip && start RainyDesk\live\RainyDesk.exe --install || pause"
+```
+
+It downloads the program (475 MB) into your own user folder and starts it. It becomes the wallpaper, starts with Windows, and takes the city for the prayer times from your time zone. Everything it does stands in the line itself.
+
+**Or by hand.** [Download the zip](https://github.com/goneyacine/Aminated-Wallpaper/archive/refs/tags/v2.0.zip), unpack all of it (right-click, "Extract All..."), and double-click **Start Rainy Desk**. If Windows says "Windows protected your PC", click "More info" and "Run anyway": the program has no paid signature, but its source code is here.
+
+Then click its icon next to the clock and choose your world.
+
+**To remove it:** Windows Settings, Apps, "Rainy Desk", Uninstall.
+
 ## What it does
 
 - **Real day and night.** Sunrise, noon and sunset are calculated for Algiers. Street lamps and windows come on at dusk.
@@ -30,7 +48,7 @@ It needs Windows 10 or 11, a graphics chip with Direct3D 11, and about 800 MB of
 
 ## Build and run
 
-1. Clone the repository. It is large, because the rendered light is included.
+1. Clone the repository with git. (The zip files of GitHub hold only the ready-made program, not the source.) It is large, because the rendered light is included.
 2. Download [llvm-mingw](https://github.com/mstorsjo/llvm-mingw/releases) (the ucrt x86_64 zip) and unpack it into `tools/`. If its folder has another name than the one in `live/build.sh`, change that line.
 3. In Git Bash:
 
@@ -45,7 +63,7 @@ Without `--wallpaper` it opens in a normal window. With it, click the icon in th
 To check the logic (sun, weather, notes, desk):
 
 ```sh
-tools/llvm-mingw-*/bin/clang++.exe -std=c++20 -O1 -DUNICODE -D_WIN32_WINNT=0x0A00 -static -o build/live_tests.exe live/tests.cpp -lole32 -luuid -lgdi32 -luser32 -ladvapi32 -ldwmapi -ld2d1 -ldwrite -lwindowscodecs -loleaut32 -lmfplat -lmfuuid && ./build/live_tests.exe
+tools/llvm-mingw-*/bin/clang++.exe -std=c++20 -O1 -DUNICODE -D_WIN32_WINNT=0x0A00 -static -o build/live_tests.exe live/tests.cpp -lole32 -luuid -lgdi32 -luser32 -ladvapi32 -ldwmapi -ld2d1 -ldwrite -lwindowscodecs -loleaut32 -lmfuuid && ./build/live_tests.exe
 ```
 
 ## How it works

@@ -353,6 +353,9 @@ static void recitation() {
     std::set<std::wstring> all;
     for (int i = 0; i < kSourceCount; i++) { ok(addressOf(i, 1).starts_with(L"https://"), "every source is encrypted on its way"), all.insert(addressOf(i, 1)); ok((kSources[i].kind == Source::Reciter) == (i >= kFirstReciter), "live channels first"); }
     ok(int(all.size()) == kSourceCount, "no source twice");
+    // the city at the first start
+    ok(Choice::cityOf(L"W. Central Africa Standard Time") == 0 && Choice::cityOf(L"Nowhere Standard Time") == 0, "Algiers in Algeria and where nothing fits");
+    ok(!std::strcmp(prayer::kCities[Choice::cityOf(L"Arab Standard Time")].name, "Makkah") && !std::strcmp(prayer::kCities[Choice::cityOf(L"Turkey Standard Time")].name, "Istanbul"), "the city follows the time zone");
     // the player without a line to the internet: only its choices
     Recital r;
     ok(r.state() == Recital::Off && !r.on() && r.surah() == 1, "silent until somebody presses play");

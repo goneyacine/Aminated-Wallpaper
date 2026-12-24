@@ -2,6 +2,8 @@
 //   RainyDesk.exe                         a normal window, for trying it out
 //   RainyDesk.exe --wallpaper [--mute]    behind the desktop icons, with a menu in the tray
 //   RainyDesk.scr /s                      as the screensaver
+//   RainyDesk.exe --install               as the wallpaper, now and whenever Windows starts, with an entry in the Start menu
+//   RainyDesk.exe --remove                undoes that. --quiet asks and starts nothing, --as NAME uses another name (for tests)
 //   RainyDesk.exe --shot FILE.bmp SECONDS [--weather calm|mist|drizzle|rain|storm|wind|snow] [--flash]   one picture, for checking
 //   RainyDesk.exe --film START SECONDS     raw 1920x1080 RGBA frames to standard output, 30 per second
 //   RainyDesk.exe --bench SECONDS         measures the speed
@@ -946,6 +948,7 @@ int wmain(int argc, wchar_t** argv) {
     if (!fs::exists(home / "shaders.hlsl")) home = home.parent_path() / "live";
     double shotTime = 0, bench = 0, film = 0, speed = 1;
     int reciter = -1, surah = 1;  // --quran: play this, without sound, for pictures and tests
+    bool installing = false, removing = false, quiet = false;
     bool mute = false, silent = false, pray = false, always = false;  // always: keep drawing even when covered, for testing
     Weather forced{-1, 0, 0, 0};
     float flash = -1;
@@ -963,6 +966,10 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--home" && i + 1 < argc) home = argv[++i];
         else if (a == L"--hand" && i + 1 < argc) { std::ifstream in(argv[++i]); for (Move m; in >> m.at >> m.x >> m.y >> m.button;) moves.push_back(m); }
         else if (a == L"--wallpaper") g_app.mode = App::Wallpaper;
+        else if (a == L"--install") installing = true, g_app.mode = App::Wallpaper;
+        else if (a == L"--remove") removing = true;
+        else if (a == L"--as" && i + 1 < argc) desktop::nameNow() = argv[++i];
+        else if (a == L"--quiet") quiet = true;
         else if (a == L"/s" || a == L"/S") g_app.mode = App::Saver;
         else if (a.starts_with(L"/p") || a.starts_with(L"/P") || std::iswdigit(a[0])) return 0;  // no tiny preview
         else if (a.starts_with(L"/c") || a.starts_with(L"/C")) return MessageBoxW(nullptr, L"Rainy Desk has no settings here. Use its icon in the tray.", L"Rainy Desk", MB_OK), 0;
@@ -984,6 +991,8 @@ int wmain(int argc, wchar_t** argv) {
         }
         else return std::puts("see the top of main.cpp for the options"), 2;
     }
+    if (removing) return desktop::remove(desktop::Settings(home / "settings.ini"), !quiet), 0;
+    if (installing) { desktop::install(); if (quiet) return 0; desktop::closeOther(); }
     auto localNow = [&] { SYSTEMTIME s; GetLocalTime(&s); return fixed.wYear ? fixed : s; };
     auto wallNow = [] { FILETIME f; GetSystemTimeAsFileTime(&f); return double(((uint64_t(f.dwHighDateTime) << 32) | f.dwLowDateTime) / 10000) / 1000; };
     // The moment that sun, lamps and prayers follow, in UTC. With --date the clock starts there and runs on.

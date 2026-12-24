@@ -21,13 +21,23 @@ struct Choice {
 
     template <class S> void load(const S& s) {
         world = s.word(L"world", "desk"), minutes = std::clamp(s.get(L"time", -1), -1, 1439), sky = std::clamp(s.get(L"sky", 0), 0, 2), kind = std::clamp(s.get(L"kind", int(weather::Rain)), 0, weather::AllKinds - 1), sound = s.get(L"sound", 1);
-        const std::string name = s.word(L"city", prayer::kCities[0].name);
+        const std::string name = s.word(L"city", prayer::kCities[usual()].name);
         for (int i = 0; i < prayer::kCityCount; i++) if (name == prayer::kCities[i].name) city = i;
         prayer::here = prayer::kCities[city];
     }
     template <class S> void save(const S& s) const {
         s.word(L"world", world.c_str(), true), s.word(L"city", prayer::kCities[city].name, true);
         s.set(L"time", minutes), s.set(L"sky", sky), s.set(L"kind", kind), s.set(L"sound", sound);
+    }
+
+    // Nobody has chosen a city yet: the first one in the time zone of this computer, or Algiers.
+    static int cityOf(const wchar_t* zone) {
+        for (int i = 0; i < prayer::kCityCount; i++) if (!lstrcmpiW(prayer::kCities[i].zone, zone)) return i;
+        return 0;
+    }
+    static int usual() {
+        DYNAMIC_TIME_ZONE_INFORMATION z{};
+        return GetDynamicTimeZoneInformation(&z) == TIME_ZONE_ID_INVALID ? 0 : cityOf(z.TimeZoneKeyName);
     }
 
     // The clock on the wall of the chosen city.

@@ -1,0 +1,44 @@
+RAINY DESK
+A living wallpaper for Windows 10 and 11. Eleven worlds, real prayer times, Quran radio.
+
+
+START
+
+1. Unpack the whole zip file: right-click it, "Extract All...". Put the folder where it can stay,
+   for example in Documents. It needs about 2 GB.
+2. Double-click "Start Rainy Desk".
+3. Windows may say "Windows protected your PC", because this free program has no paid signature.
+   Click "More info", then "Run anyway". The source code is public, the address is below.
+
+The first start takes a little longer. Then the wallpaper appears behind your icons.
+From now on it starts together with Windows.
+
+
+USE
+
+- Click the Rainy Desk icon next to the clock. It may be hidden behind the small arrow there.
+  The panel opens: choose a world, the time of day, the weather and your city.
+- The city for the prayer times, the adhan and the sun is taken from the time zone of your computer.
+  Choose your own city in the panel.
+- Quran: press the buttons of the radio or television on the table, or use the panel.
+  This needs the internet. Everything else works without it.
+- On the first desk you can move many things with the mouse. Click the lamps.
+- "More" in the panel: volume, start with Windows, screensaver, quit.
+
+
+STOP OR REMOVE
+
+- Stop it for now: right-click the icon next to the clock, "Quit".
+- Do not start it with Windows: right-click the icon and take away the tick at "Start with Windows".
+- Remove it: Windows Settings, Apps, "Rainy Desk", Uninstall. Or double-click "Remove Rainy Desk".
+  Then delete the small folder that is left.
+
+
+IT DOES NOT START?
+
+- It needs a graphics chip with DirectX 11 and Windows 10 or 11, 64 bit.
+  It was made and tested at 1920x1080. Other sizes are scaled.
+- If something goes wrong, the reason is in live\rainy-desk-error.txt.
+
+Source code, pictures and credits: https://github.com/goneyacine/Aminated-Wallpaper
+Credits are also in live\CREDITS.txt. Please keep the pages of the mushaf unchanged.
