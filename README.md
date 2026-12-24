@@ -18,7 +18,7 @@ A 45-second video of the desk is in [docs/living-desk.mp4](docs/living-desk.mp4)
 
 ## Install
 
-Windows 10 or 11, 64 bit, 3 GB of free space. No administrator needed.
+Windows 10 or 11, 64 bit, 4 GB of free space. No administrator needed.
 
 **The quick way.** Open the Start menu, type `cmd`, press Enter, paste this line and press Enter:
 
@@ -26,7 +26,9 @@ Windows 10 or 11, 64 bit, 3 GB of free space. No administrator needed.
 cmd /c "cd /d %LOCALAPPDATA% && curl -fL -C - -o r.zip https://github.com/goneyacine/Aminated-Wallpaper/releases/latest/download/Rainy-Desk.zip && (md RainyDesk 2>nul & tar -xf r.zip -C RainyDesk --strip-components 1 && start RainyDesk\live\RainyDesk.exe --install & del r.zip)"
 ```
 
-It downloads the program (about 730 MB) into your own user folder and starts it. It becomes the wallpaper, starts with Windows, and takes the city for the prayer times from your time zone. Everything it does stands in the line itself. If the download breaks off, paste the line again: it goes on where it stopped.
+It downloads the program (about 790 MB) into your own user folder and starts it. It becomes the wallpaper, starts with Windows, and takes the city for the prayer times from your time zone. Everything it does stands in the line itself. If the download breaks off, paste the line again: it goes on where it stopped.
+
+**To update:** right-click the icon next to the clock, "Quit", then paste the same line again. Your settings stay.
 
 **Or by hand.** [Download the zip](https://github.com/goneyacine/Aminated-Wallpaper/releases/latest/download/Rainy-Desk.zip), unpack all of it (right-click, "Extract All..."), and double-click **Start Rainy Desk**. If Windows says "Windows protected your PC", click "More info" and "Run anyway": the program has no paid signature, but its source code is here.
 
