@@ -24,7 +24,7 @@ Windows 10 or 11, 64 bit, 3 GB of free space. No administrator needed.
 cmd /c "cd /d %LOCALAPPDATA% && curl -Lo r.zip https://github.com/goneyacine/Aminated-Wallpaper/archive/refs/tags/v2.0.zip && (md RainyDesk 2>nul & tar -xf r.zip -C RainyDesk --strip-components 1) && del r.zip && start RainyDesk\live\RainyDesk.exe --install || pause"
 ```
 
-It downloads the program (475 MB) into your own user folder and starts it. It becomes the wallpaper, starts with Windows, and takes the city for the prayer times from your time zone. Everything it does stands in the line itself.
+It downloads the program (about 730 MB) into your own user folder and starts it. It becomes the wallpaper, starts with Windows, and takes the city for the prayer times from your time zone. Everything it does stands in the line itself.
 
 **Or by hand.** [Download the zip](https://github.com/goneyacine/Aminated-Wallpaper/archive/refs/tags/v2.0.zip), unpack all of it (right-click, "Extract All..."), and double-click **Start Rainy Desk**. If Windows says "Windows protected your PC", click "More info" and "Run anyway": the program has no paid signature, but its source code is here.
 
