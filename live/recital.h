@@ -50,6 +50,8 @@ constexpr Source kSources[] = {
     {Source::Reciter, L"Muhammad Ayyub", L"Hafs", L"muhammad-ayyub/r1"},
     {Source::Reciter, L"Nasser al-Qatami", L"Hafs", L"nasser-qatami/r1"},
     {Source::Reciter, L"Ahmad al-Ajmy", L"Hafs", L"ahmad-ajmi/r1"},
+    {Source::Reciter, L"Haitham al-Dakhin", L"Hafs", L"haitham-dukhain/r1"},
+    // new ones only at the end: the settings remember a source by its number
 };
 constexpr int kSourceCount = int(std::size(kSources)), kStreams = 4, kFirstReciter = 4;
 
@@ -80,11 +82,29 @@ private:
     void mix() { std::shuffle(all_.begin(), all_.end(), rng_); }
 };
 
+// Ends the recitation after a while, softly, for whoever falls asleep with it. Works once, then it is off again.
+struct SleepTimer {
+    enum { Off = 0, Surah = -1 };                              // or a number of minutes
+    static constexpr int kChoices[] = {15, 30, 45, 60, 90, 120};
+    static constexpr ULONGLONG kFade = 20000;                  // the voice becomes quiet over the last 20 seconds
+    int minutes = Off;
+    void set(int m, bool playing, ULONGLONG now) { minutes = m == Surah ? m : std::clamp(m, 0, 600), until_ = minutes > 0 && playing ? now + ULONGLONG(minutes) * 60000 : 0; }
+    void begin(ULONGLONG now) { if (minutes > 0 && !until_) until_ = now + ULONGLONG(minutes) * 60000; }  // play was pressed: from now on it counts
+    bool counts() const { return until_ != 0; }
+    bool over(ULONGLONG now) const { return until_ && now >= until_; }
+    float voice(ULONGLONG now) const { return !until_ || now + kFade <= until_ ? 1.f : now >= until_ ? 0.f : float(until_ - now) / float(kFade); }
+    int left(ULONGLONG now) const { return !until_ || now >= until_ ? 0 : int((until_ - now + 59999) / 60000); }  // minutes, begun ones too
+
+private:
+    ULONGLONG until_ = 0;
+};
+
 class Recital {
 public:
     enum State { Off, Loading, Playing, Paused, Failed };
     static constexpr int kW = 640, kH = 360;  // the picture of the live channels
     Order order;
+    SleepTimer sleep;
     float volume = 0.7f;
     bool changed = false;  // source, surah, order or volume is another now: worth saving
 
@@ -95,10 +115,17 @@ public:
 
     void play() {
         close();
+        sleep.begin(GetTickCount64());
+        if (place_.of != key()) place_ = {};
         if (!started_) { if (!mf_.start || !mf_.end || !mf_.attributes || FAILED(mf_.start(MF_VERSION, MFSTARTUP_LITE))) { broken_ = wanted_ = true, since_ = GetTickCount64(); return; } started_ = true; }
         broken_ = !open(), wanted_ = true, held_ = false, since_ = GetTickCount64();
     }
-    void stop() { close(), wanted_ = held_ = false; }
+    void stop() { close(), wanted_ = held_ = false, sleep.set(SleepTimer::Off, false, 0); }
+    void sleepAfter(int minutes) { sleep.set(minutes, wanted_, GetTickCount64()); }
+    // Where the timer has stopped a surah. The next time it goes on from there.
+    struct Place { int of = 0, seconds = 0; };
+    Place place() const { return place_; }
+    void place(Place p) { place_ = p.of > 0 && p.seconds > 0 ? p : Place{}; }
     // The play button. A surah waits where it is; a live broadcast is simply left.
     void toggle() {
         if (!wanted_) play();
@@ -122,11 +149,21 @@ public:
 
     // Call it every frame. `quiet`: the adhan is being called, or all sound is off.
     void update(float dt, bool quiet) {
-        level_ += ((quiet || held_ ? 0 : volume) - level_) * std::min(1.f, dt * 3);
+        const ULONGLONG now_ = GetTickCount64();
+        level_ += ((quiet || held_ ? 0 : volume * sleep.voice(now_)) - level_) * std::min(1.f, dt * 3);
+        if (sleep.minutes == SleepTimer::Surah && !surahs()) sleep.set(SleepTimer::Off, false, 0);  // a broadcast has no last verse
         if (!wanted_) return;
-        if (listener_ && listener_->ended && surahs()) { surah_ = order.ended(surah_), changed = true, play(); return; }
+        const bool ended = listener_ && listener_->ended && surahs();
+        if (sleep.over(now_) || (ended && sleep.minutes == SleepTimer::Surah)) {
+            const int at = ended || !surahs() ? 0 : int(time()) - int(SleepTimer::kFade / 1000);  // back to where the voice began to fade
+            if (ended) surah_ = order.ended(surah_);
+            place_ = at > 0 ? Place{key(), at} : Place{}, changed = true, stop();
+            return;
+        }
+        if (ended) { surah_ = order.ended(surah_), changed = true, play(); return; }
         if (state() == Failed && GetTickCount64() - since_ > 12000) { play(); return; }  // a broken line is tried again
         if (!engine_) return;
+        if (place_.of && listener_->ready) engine_->SetCurrentTime(place_.seconds), place_ = {}, changed = true;
         engine_->SetVolume(std::clamp(double(level_), 0.0, 1.0));
         const bool rest = held_ || (quiet && surahs());  // a surah waits for the adhan and then goes on
         if (rest != resting_ && (!rest || level_ < 0.02f)) resting_ = rest, rest ? engine_->Pause() : engine_->Play();
@@ -197,6 +234,8 @@ private:
     bool started_ = false, wanted_ = false, broken_ = false, seen_ = false, held_ = false, resting_ = false;
     float level_ = 0;
     ULONGLONG since_ = 0, turned_ = 0;
+    Place place_;
+    int key() const { return surahs() ? source_ * 1000 + surah_ : 0; }
 
     void close() {
         broken_ = seen_ = resting_ = false;

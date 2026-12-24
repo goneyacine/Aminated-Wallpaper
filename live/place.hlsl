@@ -267,6 +267,10 @@ float2 dropsOnGlass(float2 uv) {  // small lenses of water that sit on the pane 
 }
 
 Texture2D playerView : register(t38);
+float4 PSRoomOpen(Full i) : SV_Target {  // where nothing but the window can be seen
+    float2 bend = roomPitch.z > 0 && crowd2.w > 0.02 ? dropsOnGlass(i.uv) : 0;
+    return float4(fallingStuff(i.uv, outsideView.SampleLevel(Linear, i.uv + bend, 0).rgb) * (roomPitch.z > 0 ? float3(0.93, 0.95, 0.94) : 1), 1);
+}
 float4 PSRoomFront(Full i) : SV_Target {
     // where in the saved picture is what we now see at uv? Near things shift more than far ones.
     float2 s = float2((i.uv.x * 2 - 1) * roomLens.x / roomLens.z, (1 - 2 * i.uv.y) * roomLens.y / roomLens.z);

@@ -24,6 +24,8 @@ USE
   Choose your own city in the panel.
 - Quran: press the buttons of the radio or television on the table, or use the panel.
   This needs the internet. Everything else works without it.
+- Sleep timer: choose in the panel after how many minutes the Quran stops, or after this surah.
+  The voice becomes quiet slowly. The next time it goes on where it stopped.
 - On the first desk you can move many things with the mouse. Click the lamps.
 - "More" in the panel: volume, start with Windows, screensaver, quit.
 

@@ -1,5 +1,6 @@
 // Checks everything that can be checked without a screen. Built and run by build.sh --test
 #include "desk.h"
+#include "desktop.h"
 #include "choice.h"
 #include "crowd.h"
 #include "menu.h"
@@ -383,6 +384,7 @@ static void recitation() {
     std::set<std::wstring> all;
     for (int i = 0; i < kSourceCount; i++) { ok(addressOf(i, 1).starts_with(L"https://"), "every source is encrypted on its way"), all.insert(addressOf(i, 1)); ok((kSources[i].kind == Source::Reciter) == (i >= kFirstReciter), "live channels first"); }
     ok(int(all.size()) == kSourceCount, "no source twice");
+    ok(!lstrcmpW(kSources[6].name, L"Yassin al-Jazairi") && !lstrcmpW(kSources[24].name, L"Ahmad al-Ajmy") && !lstrcmpW(kSources[25].name, L"Haitham al-Dakhin"), "saved choices still mean the same reciter");
     // the city at the first start
     ok(Choice::cityOf(L"W. Central Africa Standard Time") == 0 && Choice::cityOf(L"Nowhere Standard Time") == 0, "Algiers in Algeria and where nothing fits");
     ok(!std::strcmp(prayer::kCities[Choice::cityOf(L"West Bank Standard Time")].name, "Al-Quds"), "Al-Quds in Palestine");
@@ -405,6 +407,25 @@ static void recitation() {
     r.volume = 0.95f, r.louder(1), ok(std::fabs(r.volume - 1) < 1e-4f, "volume ends at 100"), r.volume = 0.1f, r.louder(-1), r.louder(-1), ok(r.volume == 0, "and at 0");
     for (int i = 0; i < 5; i++) ok(PlayerCard::onBar((14 + 88 * float(i) + 39) / PlayerCard::kBarW, true) == i, "keys on the laptop", i);
     ok(PlayerCard::onBar(0.2f, false) == -1 && PlayerCard::onBar(0.9f, false) == PlayerCard::Play && PlayerCard::onBar(0.8f, true) == -1, "asleep there is only play");
+    // the sleep timer: soft at the end, once, and only while something plays
+    {
+        SleepTimer z;
+        const ULONGLONG t0 = 5000000, min = 60000;
+        ok(!z.over(t0) && z.voice(t0) == 1 && z.left(t0) == 0, "no timer, no end");
+        z.set(30, true, t0);
+        ok(z.left(t0) == 30 && z.left(t0 + min) == 29 && z.left(t0 + 29 * min + 1) == 1 && !z.over(t0 + 30 * min - 1) && z.over(t0 + 30 * min), "thirty minutes", z.left(t0));
+        float before = 1;
+        for (ULONGLONG t = t0; t <= t0 + 30 * min + 5000; t += 250) { const float v = z.voice(t); ok(v <= before && before - v < 0.02f && (v == 1) == (t <= t0 + 30 * min - SleepTimer::kFade), "the voice fades only at the end", double(t - t0), v); before = v; }
+        ok(before == 0, "until it is silent");
+        z.set(15, false, t0), ok(!z.counts() && !z.over(t0 + 99 * min) && z.voice(t0 + 99 * min) == 1, "set before play it waits");
+        z.begin(t0 + 99 * min), ok(z.left(t0 + 99 * min) == 15, "and counts from play"), z.begin(t0 + 105 * min), ok(z.left(t0 + 105 * min) == 9, "the next surah does not start it again", z.left(t0 + 105 * min));
+        z.set(SleepTimer::Off, true, t0), ok(!z.counts() && z.minutes == 0, "off"), z.set(SleepTimer::Surah, true, t0), ok(!z.counts() && z.voice(t0 + 500 * min) == 1, "after the surah: no clock");
+        z.set(-9, true, t0), ok(z.minutes == 0, "nonsense is no timer"), z.set(99999, true, t0), ok(z.minutes == 600, "and nothing endless", z.minutes);
+        r.choose(kFirstReciter, 18), r.sleepAfter(45), ok(r.sleep.minutes == 45 && !r.sleep.counts() && !r.on(), "choosing a timer does not start the recitation");
+        r.stop(), ok(r.sleep.minutes == 0, "stopping by hand ends the timer too");
+        r.sleepAfter(SleepTimer::Surah), r.choose(0, 18), r.update(0.03f, false), ok(r.sleep.minutes == 0, "a live channel has no last surah");
+        r.place({kFirstReciter * 1000 + 18, 340}), ok(r.place().seconds == 340, "the place is kept"), r.place({5, -3}), ok(r.place().of == 0, "but no nonsense");
+    }
     // the panel
     Choice c;
     Menu m(c);
@@ -416,9 +437,16 @@ static void recitation() {
     ok(m.tall() > before + 90, "the panel grows by one section");
     ok(m.press(L"Shuffle") && r.order.after == Order::Shuffle && m.press(L"In order") && r.order.after == Order::Next, "order by a click");
     ok(m.press(L"Next") && r.surah() == 19 && m.press(L"Previous") && r.surah() == 18 && told == 4, "next and previous in the panel", r.surah(), told);
+    auto shows = [&](const wchar_t* t) { for (const auto& s : m.labels()) if (s == t) return true; return false; };
+    ok(shows(L"Off"), "the timer is off at first"), r.sleepAfter(30), ok(shows(L"30 minutes, from when you press play"), "it says when it begins"), r.sleepAfter(SleepTimer::Surah), ok(shows(L"Stops after this surah"), "or after the surah"), r.sleepAfter(0);
     r.choose(0, 18);
     const auto l = m.labels();
     ok(std::find(l.begin(), l.end(), L"Shuffle") == l.end() && std::find(l.begin(), l.end(), L"Makkah live") != l.end(), "a live channel has no order");
+    // several windows together can hide the desktop
+    const RECT work{0, 0, 1920, 1030};
+    ok(desktop::hides(work, {{0, 0, 960, 1030}, {960, 0, 1920, 1030}}), "two windows side by side");
+    ok(desktop::hides(work, {{-8, -8, 961, 1038}, {962, 0, 1920, 515}, {962, 516, 1928, 1040}}), "three, with a thin line between them");
+    ok(!desktop::hides(work, {{0, 0, 960, 1030}, {980, 0, 1920, 1030}}) && !desktop::hides(work, {{0, 0, 1920, 900}, {0, 0, 900, 1030}}) && !desktop::hides(work, {}), "but a gap is seen");
     // the cards on the tables of the worlds
     std::set<int> texts;
     for (double t = 1e9; t < 1e9 + 300 * 80; t += 60) {

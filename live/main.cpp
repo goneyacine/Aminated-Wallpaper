@@ -9,9 +9,14 @@
 //   RainyDesk.exe --bench SECONDS         measures the speed
 // For tests: --home DIR uses the files there, --hand FILE plays mouse movements (lines of: second x y button, x and y from 0 to 1).
 // --date Y-M-D-H-M[-S] sets the starting time, --pray holds the prayer light, --silent runs the sound without speakers and prints its loudness.
+#include <dxgi1_4.h>
+#include <psapi.h>
+
 #include "desktop.h"
 #include "gpu.h"
 #include "choice.h"
+#include "clouds.h"
+#include "areas.h"
 #include "crowd.h"
 #include "desk.h"
 #include "menu.h"
@@ -211,6 +216,9 @@ public:
     const PlayerCard* card = nullptr;  // what the radio, television or laptop shows
     int pressed = -1;   // one of its buttons, see PlayerCard::Button
     bool recites = false;
+    bool resting = false;       // its pictures are out of the memory
+    virtual void rest() {}      // behind a window for a while
+    virtual void wake() {}      // and seen again
 };
 
 class Room : public World {
@@ -238,13 +246,15 @@ public:
             g_.paint(terminalPaper_.Get(), terminalView_.Get(), laptop_.data(), Terminal::kW * 4);
         }
         auto* c = g_.ctx.Get();
+        g_.mark("texts");
         // ---- the town
         g_.into(town_, townDepth_.Get());
-        g_.views(0, {outStatic_.Get(), outRooms_.Get(), outMosque_.Get(), outNight_.Get(), outFlash_.Get(), outData_.Get(), outDepth_.Get(), clouds_.Get(), noise_.Get()}, true);
+        g_.views(0, {outStatic_.Get(), outRooms_.Get(), outMosque_.Get(), outNight_.Get(), outFlash_.Get(), outData_.Get(), outDepth_.Get(), clouds_.view.Get(), noise_.Get()}, true);
         g_.views(17, {outDay_.Get(), sunView(0, sun_.from), sunView(0, sun_.to), outColor_.Get()});
         const D3D11_RECT pane = area();  // nothing outside the window is ever seen
         c->RSSetScissorRects(1, &pane);
         g_.use(outside_, g_.opaque.Get(), g_.depthAlways.Get()), full();
+        g_.mark("town");
         g_.views(10, {leaves_.Get(), leafShape_.Get(), halos_.Get(), haloTex_.Get()}, true);
         g_.use(leaf_, g_.opaque.Get(), g_.depthWrite.Get()), c->Draw(leafCount_ * 6, 0);
         g_.use(falling_, g_.opaque.Get(), g_.depthWrite.Get()), c->Draw(110 * 6, 0);
@@ -262,6 +272,7 @@ public:
             }
         }
         g_.use(smokeDraw_, g_.over.Get(), g_.depthRead.Get()), g_.views(12, {smoke_.Get()}, true), c->Draw(UINT(data_.smoke.size()) * 6, 0);
+        g_.mark("leaves+cars");
         // fog reads the depth, so the depth buffer is released first
         c->OMSetRenderTargets(1, town_.rtv.GetAddressOf(), nullptr);
         g_.views(14, {townDepthView_.Get()});
@@ -274,6 +285,7 @@ public:
         if (frame_.daySky.w < 0.9f && w.rain < 0.25f && w.snow < 0.25f) g_.use(firefly_, g_.add.Get(), g_.depthRead.Get()), c->Draw(105 * 6, 0);
         if (w.rain > 0.02f) g_.use(rain_, g_.over.Get(), g_.depthRead.Get()), c->Draw(5200 * 6, 0);
         if (w.snow > 0.02f) g_.use(snow_, g_.over.Get(), g_.depthRead.Get()), c->Draw(3600 * 6, 0);
+        g_.mark("fog+rain");
         // ---- wet glass
         g_.into(wet_);
         const float zero[4]{};
@@ -291,6 +303,7 @@ public:
             g_.views(15, {runs_.Get()}, true);
             g_.use(trail_, g_.trail.Get(), g_.depthOff.Get()), c->Draw(UINT(min(glass_.running.size(), size_t(Glass::kMax))) * 6, 0);
         }
+        g_.mark("glass");
         // ---- the room and the desk in front of it
         g_.into(room_, roomDepth_.Get());
         c->GenerateMips(town_.view.Get());
@@ -298,8 +311,15 @@ public:
                       itemStatic_.Get(), itemLamp_.Get(), itemLed_.Get(), itemCandle_.Get()}, true);
         g_.views(21, {itemNight_.Get(), itemFlash_.Get(), itemDay_.Get(), sunView(2, sun_.from), sunView(2, sun_.to), itemData_.Get(), itemDepthTex_.Get(), wet_.view.Get(), trails_.view.Get(), pageRight_.Get(), pageLeft_.Get(), calendar_.Get(),
                        notesLarge_.Get(), notesTall_.Get(), notesWide_.Get(), notesSmall_.Get(), terminalView_.Get()});
-        g_.use(finish_, g_.opaque.Get(), g_.depthAlways.Get()), full();
+        if (parts_[4].empty()) g_.use(finish_, g_.opaque.Get(), g_.depthAlways.Get()), full();
+        else {
+            const Shaders* kind[5] = {&finishGlass_, &finishBare_, &finishItem_, &finishStill_, &finish_};
+            for (int i = 0; i < 5; i++) g_.use(*kind[i], g_.opaque.Get(), g_.depthAlways.Get()), g_.parts(parts_[i]);
+            g_.whole(room_);
+        }
+        g_.mark("room");
         loose();
+        g_.mark("loose");
         g_.views(8, {noise_.Get()}, true), g_.views(15, {board_.Get()}, true);
         g_.use(digits_, g_.opaque.Get(), g_.depthRead.Get()), c->Draw(30 * 6, 0);
         g_.use(incense_, g_.over.Get(), g_.depthRead.Get()), c->Draw(6, 0);
@@ -309,6 +329,7 @@ public:
         g_.use(led_, g_.add.Get(), g_.depthRead.Get()), c->Draw(6, 0);
         g_.use(boardDraw_, g_.add.Get(), g_.depthRead.Get()), c->Draw(UINT(boardCount_) * 6, 0);
         g_.use(dust_, g_.add.Get(), g_.depthRead.Get()), c->Draw(130 * 6, 0);
+        g_.mark("small");
         // ---- glow, then film color
         pass(bright_, room_, glow_[0]);
         for (int i = 1; i < kGlow; i++) pass(down_, glow_[i - 1], glow_[i]);
@@ -322,10 +343,12 @@ public:
         const D3D11_VIEWPORT out{0, 0, float(sw), float(sh), 0, 1};
         const D3D11_RECT all{0, 0, sw, sh};
         auto onScreen = [&] { c->OMSetRenderTargets(1, &screen, nullptr), c->RSSetViewports(1, &out), c->RSSetScissorRects(1, &all); };
+        g_.mark("glow");
         if (style_) g_.into(filmed_);
         else onScreen();
         g_.views(0, {room_.view.Get(), glow_[0].view.Get()});
         g_.use(film_, g_.opaque.Get(), g_.depthOff.Get()), full();
+        g_.mark("film");
         if (!style_) return;
         c->PSSetShaderResources(0, 40, none), onScreen();
         g_.views(0, {filmed_.view.Get(), roomDepthView_.Get(), drawing_.Get()}), g_.views(8, {noise_.Get()});
@@ -355,6 +378,9 @@ private:
     Target town_, room_, wet_, trails_, glow_[kGlow];
     Com<ID3D11DepthStencilView> townDepth_, roomDepth_;
     View townDepthView_, roomDepthView_;
+    Clouds clouds_;
+    Areas::Parts parts_[5];  // only glass, room without items, only items, both, both with plants
+    Shaders finishBare_, finishItem_, finishGlass_, finishStill_;
     // daylight, texts, the laptop and the loose things
     static constexpr int kTop = 560;  // loose things are only ever seen below this line of the picture
     View outDay_, outColor_, roomLamp_, roomLed_, roomDay_, itemLamp_, itemLed_, itemDay_, sunLight_[3][sky::kSuns], notesLarge_, notesTall_, notesWide_, notesSmall_, terminalView_, looseMesh_, looseColor_, looseGlow_, looseLamp_, looseWarm_, looseDay_, deskLight_, board_;
@@ -372,7 +398,7 @@ private:
     float lampLevel_ = 1, candleLevel_ = 1, puff_ = 0, lively_ = 0, handX_ = -1, handY_ = -1, armIdle_ = 9, glowHeight_ = 0;
     bool wiping_ = false;
     V3 wipeAt_{};
-    View outStatic_, outRooms_, outMosque_, outNight_, outFlash_, outData_, outDepth_, clouds_, noise_, roomStatic_, roomCandle_, roomNight_, roomFlash_, roomData_, roomDepthTex_, itemStatic_, itemCandle_, itemNight_, itemFlash_, itemData_, itemDepthTex_;
+    View outStatic_, outRooms_, outMosque_, outNight_, outFlash_, outData_, outDepth_, noise_, roomStatic_, roomCandle_, roomNight_, roomFlash_, roomData_, roomDepthTex_, itemStatic_, itemCandle_, itemNight_, itemFlash_, itemData_, itemDepthTex_;
     View leaves_, leafShape_, halos_, haloTex_, smoke_, wires_, cars_, drops_, runs_, pageRight_, pageLeft_, calendar_;
     Shaders firefly_, outside_, leaf_, falling_, blown_, wire_, car_, beams_, smokeDraw_, fog_, halo_, rain_, drop_, trail_, dry_, finish_, digits_, incense_, flameDraw_, steam_, led_, dust_, bright_, down_, up_, film_, snow_, looseDraw_, lay_, boardDraw_, puffDraw_;
 
@@ -411,20 +437,63 @@ private:
         return view;
     }
 
+    static std::vector<char> fileOf(const fs::path& f) {
+        std::ifstream in(f, std::ios::binary | std::ios::ate);
+        std::vector<char> v(in ? size_t(in.tellg()) : 0);
+        if (!v.empty()) in.seekg(0), in.read(v.data(), std::streamsize(v.size()));
+        return v;
+    }
+
+    // Everything large. It leaves the memory while the desk rests behind a window.
+    std::vector<std::pair<View*, const char*>> large() {
+        return {{std::addressof(outStatic_), "outside_static"}, {std::addressof(outRooms_), "outside_rooms"}, {std::addressof(outMosque_), "outside_mosque"}, {std::addressof(outColor_), "outside_color"}, {std::addressof(outData_), "outside_data"}, {std::addressof(outDepth_), "outside_depth"},
+                {std::addressof(roomStatic_), "room_static"}, {std::addressof(roomLamp_), "room_lamp"}, {std::addressof(roomLed_), "room_led"}, {std::addressof(roomCandle_), "room_candle"}, {std::addressof(roomData_), "room_data"}, {std::addressof(roomDepthTex_), "room_depth"},
+                {std::addressof(itemStatic_), "items_static"}, {std::addressof(itemLamp_), "items_lamp"}, {std::addressof(itemLed_), "items_led"}, {std::addressof(itemCandle_), "items_candle"}, {std::addressof(itemData_), "items_data"}, {std::addressof(itemDepthTex_), "items_depth"},
+                {std::addressof(looseColor_), "loose_color"}, {std::addressof(looseGlow_), "loose_glow"}, {std::addressof(looseLamp_), "loose_lamp"}, {std::addressof(looseWarm_), "loose_warm"}, {std::addressof(looseDay_), "loose_day"}, {std::addressof(deskLight_), "desk_light"}};
+    }
+    void pictures() {
+        const fs::path d = home_ / "data";
+        std::vector<std::function<void()>> jobs;
+        for (const auto& [to, name] : large()) jobs.push_back([this, to = to, file = d / "pack" / (std::string(name) + ".tex")] { *to = g_.packed(file); });
+        jobs.push_back([&] { noise_ = g_.packed(d / "noise.tex"); });
+        jobs.push_back([&] { notesLarge_ = g_.ink(d / "notes_verse_large.bin", &largeCount_); }), jobs.push_back([&] { notesTall_ = g_.ink(d / "notes_verse_small.bin", &tallCount_); });
+        jobs.push_back([&] { notesWide_ = g_.ink(d / "notes_wide.bin", &wideCount_); }), jobs.push_back([&] { notesSmall_ = g_.ink(d / "notes_small.bin", &smallCount_); });
+        Gpu::together(jobs);
+        clouds_.open(g_, d / "clouds.tex");
+        town_ = g_.target(w_, h_, DXGI_FORMAT_R16G16B16A16_FLOAT, true), room_ = g_.target(w_, h_, DXGI_FORMAT_R16G16B16A16_FLOAT);
+        wet_ = g_.target(1536, 1088, DXGI_FORMAT_R16G16B16A16_FLOAT), trails_ = g_.target(768, 544, DXGI_FORMAT_R16_FLOAT);
+        for (int i = 0; i < kGlow; i++) glow_[i] = g_.target(max(4, w_ >> (i + 1)), max(4, h_ >> (i + 1)), DXGI_FORMAT_R11G11B10_FLOAT);
+        townDepth_ = depth(&townDepthView_), roomDepth_ = depth(&roomDepthView_);
+        const float zero[4]{};
+        g_.ctx->ClearRenderTargetView(trails_.rtv.Get(), zero);
+        // drawn four times finer than the screen, so their edges are as soft as the rest
+        D3D11_TEXTURE2D_DESC t{UINT(w_), UINT(h_ - kTop), 1, 1, DXGI_FORMAT_R16G16B16A16_FLOAT, {4, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET, 0, 0};
+        check(g_.device->CreateTexture2D(&t, nullptr, &loosePaint_), "loose things"), check(g_.device->CreateRenderTargetView(loosePaint_.Get(), nullptr, &loosePaintView_), "loose things");
+        t.Format = DXGI_FORMAT_D32_FLOAT, t.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+        check(g_.device->CreateTexture2D(&t, nullptr, &looseDepth_), "loose depth"), check(g_.device->CreateDepthStencilView(looseDepth_.Get(), nullptr, &looseDepthView_), "loose depth");
+        looseDone_ = g_.target(w_, h_ - kTop, DXGI_FORMAT_R16G16B16A16_FLOAT);
+    }
+    void rest() override {
+        if (resting) return;
+        resting = true, day_ = -1;
+        for (const auto& [v, name] : large()) v->Reset();
+        for (auto& l : sunLight_) for (View& v : l) v.Reset();
+        for (View* v : {std::addressof(noise_), std::addressof(notesLarge_), std::addressof(notesTall_), std::addressof(notesWide_), std::addressof(notesSmall_), std::addressof(outDay_), std::addressof(roomDay_), std::addressof(itemDay_), std::addressof(outNight_), std::addressof(roomNight_), std::addressof(itemNight_), std::addressof(outFlash_), std::addressof(roomFlash_), std::addressof(itemFlash_), std::addressof(pageRight_), std::addressof(pageLeft_), std::addressof(calendar_), std::addressof(townDepthView_), std::addressof(roomDepthView_)}) v->Reset();
+        clouds_ = {}, town_ = {}, room_ = {}, wet_ = {}, trails_ = {}, looseDone_ = {};
+        for (Target& t : glow_) t = {};
+        townDepth_.Reset(), roomDepth_.Reset(), loosePaint_.Reset(), loosePaintView_.Reset(), looseDepth_.Reset(), looseDepthView_.Reset();
+        g_.rest();
+        g_.ctx->VSSetConstantBuffers(1, 1, which_.GetAddressOf()), g_.ctx->VSSetConstantBuffers(0, 1, cb_.GetAddressOf()), g_.ctx->PSSetConstantBuffers(0, 1, cb_.GetAddressOf());
+    }
+    void wake() override { if (resting) resting = false, pictures(); }
+
     void load() {
         const fs::path p = home_ / "data/pack", d = home_ / "data";
-        outStatic_ = g_.packed(p / "outside_static.tex"), outRooms_ = g_.packed(p / "outside_rooms.tex"), outMosque_ = g_.packed(p / "outside_mosque.tex"), outNight_ = g_.packed(p / "outside_night.tex");
-        outDay_ = g_.packed(p / "outside_day.tex"), outColor_ = g_.packed(p / "outside_color.tex");
-        roomLamp_ = g_.packed(p / "room_lamp.tex"), roomLed_ = g_.packed(p / "room_led.tex"), roomDay_ = g_.packed(p / "room_day.tex");
-        itemLamp_ = g_.packed(p / "items_lamp.tex"), itemLed_ = g_.packed(p / "items_led.tex"), itemDay_ = g_.packed(p / "items_day.tex");
-        notesLarge_ = g_.ink(d / "notes_verse_large.bin", &largeCount_), notesTall_ = g_.ink(d / "notes_verse_small.bin", &tallCount_), notesWide_ = g_.ink(d / "notes_wide.bin", &wideCount_), notesSmall_ = g_.ink(d / "notes_small.bin", &smallCount_);
+        if (const Areas a(p / "tiles.bin", w_, h_); a.known()) for (int i = 0; i < 5; i++) parts_[i] = a.cut([&](int x, int y) { return a.at(x, y) == i; });
+        pictures();
         terminalView_ = g_.canvas(Terminal::kW, Terminal::kH, &terminalPaper_);
-        outFlash_ = g_.packed(p / "outside_lightning.tex"), outData_ = g_.packed(p / "outside_data.tex"), outDepth_ = g_.packed(p / "outside_depth.tex");
-        roomStatic_ = g_.packed(p / "room_static.tex"), roomCandle_ = g_.packed(p / "room_candle.tex"), roomNight_ = g_.packed(p / "room_night.tex"), roomFlash_ = g_.packed(p / "room_lightning.tex"), roomData_ = g_.packed(p / "room_data.tex"), roomDepthTex_ = g_.packed(p / "room_depth.tex");
-        itemStatic_ = g_.packed(p / "items_static.tex"), itemCandle_ = g_.packed(p / "items_candle.tex"), itemNight_ = g_.packed(p / "items_night.tex"), itemFlash_ = g_.packed(p / "items_lightning.tex"), itemData_ = g_.packed(p / "items_data.tex"), itemDepthTex_ = g_.packed(p / "items_depth.tex");
-        clouds_ = g_.packed(d / "clouds.tex"), noise_ = g_.packed(d / "noise.tex");
         leafShape_ = g_.picture(d / "leaf.png", false), haloTex_ = g_.picture(d / "halo.png", false);
-        auto bytes = [](const fs::path& f) { std::ifstream in(f, std::ios::binary); return std::vector<char>((std::istreambuf_iterator<char>(in)), {}); };
+        auto bytes = &fileOf;
         const auto leaves = bytes(d / "leaves.bin");
         leafCount_ = int(leaves.size() / 80);
         if (!leafCount_) fail("no leaves in data/leaves.bin");
@@ -440,17 +509,10 @@ private:
         wires_ = g_.buffer(data_.wires.data(), 16, int(data_.wires.size()));
         drops_ = g_.buffer(nullptr, sizeof(Drop), Glass::kMax, &dropBuffer_), runs_ = g_.buffer(nullptr, sizeof(Drop), Glass::kMax, &runBuffer_);
 
-        town_ = g_.target(w_, h_, DXGI_FORMAT_R16G16B16A16_FLOAT, true), room_ = g_.target(w_, h_, DXGI_FORMAT_R16G16B16A16_FLOAT);
-        wet_ = g_.target(1536, 1088, DXGI_FORMAT_R16G16B16A16_FLOAT), trails_ = g_.target(768, 544, DXGI_FORMAT_R16_FLOAT);
-        for (int i = 0; i < kGlow; i++) glow_[i] = g_.target(max(4, w_ >> (i + 1)), max(4, h_ >> (i + 1)), DXGI_FORMAT_R11G11B10_FLOAT);
-        townDepth_ = depth(&townDepthView_), roomDepth_ = depth(&roomDepthView_);
-        const float zero[4]{};
-        g_.ctx->ClearRenderTargetView(trails_.rtv.Get(), zero);
-
         outside_ = g_.shaders("VSFull", "PSOutside"), leaf_ = g_.shaders("VSLeaf", "PSLeaf"), firefly_ = g_.shaders("VSFirefly", "PSFirefly"), falling_ = g_.shaders("VSFalling", "PSLeaf"), blown_ = g_.shaders("VSBlown", "PSLeaf"), wire_ = g_.shaders("VSWire", "PSPlain");
         car_ = g_.shaders("VSCar", "PSCar"), beams_ = g_.shaders("VSBeam", "PSHalo"), smokeDraw_ = g_.shaders("VSSmoke", "PSSmoke"), fog_ = g_.shaders("VSFull", "PSFog"), halo_ = g_.shaders("VSHalo", "PSHalo"), rain_ = g_.shaders("VSRain", "PSRain");
         snow_ = g_.shaders("VSSnow", "PSSnow"), looseDraw_ = g_.shaders("VSLoose", "PSLoose"), lay_ = g_.shaders("VSFull", "PSLay"), boardDraw_ = g_.shaders("VSBoard", "PSLed"), puffDraw_ = g_.shaders("VSPuff", "PSPuff");
-        drop_ = g_.shaders("VSDrop", "PSDrop"), trail_ = g_.shaders("VSDrop", "PSTrail"), dry_ = g_.shaders("VSFull", "PSDry"), finish_ = g_.shaders("VSFull", "PSRoom"), digits_ = g_.shaders("VSDigits", "PSPlain");
+        drop_ = g_.shaders("VSDrop", "PSDrop"), trail_ = g_.shaders("VSDrop", "PSTrail"), dry_ = g_.shaders("VSFull", "PSDry"), finish_ = g_.shaders("VSFull", "PSRoom"), finishBare_ = g_.shaders("VSFull", "PSRoomBare"), finishItem_ = g_.shaders("VSFull", "PSRoomItem"), finishGlass_ = g_.shaders("VSFull", "PSRoomGlass"), finishStill_ = g_.shaders("VSFull", "PSRoomStill"), digits_ = g_.shaders("VSDigits", "PSPlain");
         incense_ = g_.shaders("VSIncense", "PSIncense"), flameDraw_ = g_.shaders("VSFlame", "PSFlame"), steam_ = g_.shaders("VSSteam", "PSSteam"), led_ = g_.shaders("VSLed", "PSLed"), dust_ = g_.shaders("VSDust", "PSDust");
         bright_ = g_.shaders("VSFull", "PSBright"), down_ = g_.shaders("VSFull", "PSDown"), up_ = g_.shaders("VSFull", "PSUp"), film_ = g_.shaders("VSFull", "PSFilm");
         if (style_) filmed_ = g_.target(w_, h_, DXGI_FORMAT_R8G8B8A8_UNORM), styled_ = g_.shaders("VSFull", style_ == 1 ? "PSPixels" : "PSBlueprint"), drawing_ = g_.picture(home_ / "data/blueprint.png", false);
@@ -483,7 +545,7 @@ private:
 
     // Shapes and places of the loose things, the map of the desk, the joints of the arm and the lights of the PLC.
     void loadLoose() {
-        const fs::path d = home_ / "data", p = d / "pack";
+        const fs::path d = home_ / "data";
         std::ifstream in(d / "loose.bin", std::ios::binary);
         auto get = [&](void* to, size_t n) { if (!in.read(static_cast<char*>(to), std::streamsize(n))) fail("damaged file loose.bin"); };
         uint32_t n = 0, w = 0, h = 0;
@@ -509,20 +571,12 @@ private:
         std::vector<F4> spots(min(n, 64u));
         get(spots.data(), spots.size() * sizeof(F4));
         boardCount_ = int(spots.size()), board_ = g_.buffer(spots.data(), 16, max(1, boardCount_));
-        std::ifstream mesh(d / "loose_mesh.bin", std::ios::binary);
-        const std::vector<char> bytes((std::istreambuf_iterator<char>(mesh)), {});
+        const std::vector<char> bytes = fileOf(d / "loose_mesh.bin");
         looseCount_ = int(bytes.size() / 48);
         if (!looseCount_) fail("no shapes in loose_mesh.bin");
         looseMesh_ = g_.buffer(bytes.data(), 48, looseCount_);
-        looseColor_ = g_.packed(p / "loose_color.tex"), looseGlow_ = g_.packed(p / "loose_glow.tex"), looseLamp_ = g_.packed(p / "loose_lamp.tex"), looseWarm_ = g_.packed(p / "loose_warm.tex"), looseDay_ = g_.packed(p / "loose_day.tex"), deskLight_ = g_.packed(p / "desk_light.tex");
         std::ifstream cells(d / "window.bin", std::ios::binary);
         if (!cells.read(reinterpret_cast<char*>(glassCells_.data()), std::streamsize(glassCells_.size()))) fail("damaged file window.bin");
-        // drawn four times finer than the screen, so their edges are as soft as the rest
-        D3D11_TEXTURE2D_DESC t{UINT(w_), UINT(h_ - kTop), 1, 1, DXGI_FORMAT_R16G16B16A16_FLOAT, {4, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET, 0, 0};
-        check(g_.device->CreateTexture2D(&t, nullptr, &loosePaint_), "loose things"), check(g_.device->CreateRenderTargetView(loosePaint_.Get(), nullptr, &loosePaintView_), "loose things");
-        t.Format = DXGI_FORMAT_D32_FLOAT, t.BindFlags = D3D11_BIND_DEPTH_STENCIL;
-        check(g_.device->CreateTexture2D(&t, nullptr, &looseDepth_), "loose depth"), check(g_.device->CreateDepthStencilView(looseDepth_.Get(), nullptr, &looseDepthView_), "loose depth");
-        looseDone_ = g_.target(w_, h_ - kTop, DXGI_FORMAT_R16G16B16A16_FLOAT);
     }
 
     // Draws the loose things and the arm into the room.
@@ -554,12 +608,19 @@ private:
     // Only the two saved suns on both sides of the real one are kept in memory.
     void suns() {
         static const char* kLayer[3] = {"outside", "room", "items"};
+        std::vector<std::pair<View*, fs::path>> all;
+        auto keep = [&](View& v, bool wanted, const std::string& name) { if (!wanted) v.Reset(); else if (!v) all.push_back({std::addressof(v), home_ / "data/pack" / (name + ".tex")}); };
+        // daylight, moonlight and lightning are only there while they shine
+        const bool day = frame_.daySky.w > 0, night = frame_.daySky.w < 1, storm = frame_.light.x > 0 || now.storm > 0.01f;
+        keep(outDay_, day || frame_.snowy.y > 0, "outside_day"), keep(roomDay_, day, "room_day"), keep(itemDay_, day, "items_day");
+        keep(outNight_, night, "outside_night"), keep(roomNight_, night, "room_night"), keep(itemNight_, night, "items_night");
+        keep(outFlash_, storm, "outside_lightning"), keep(roomFlash_, storm, "room_lightning"), keep(itemFlash_, storm, "items_lightning");
         for (int l = 0; l < 3; l++)
             for (int i = 0; i < sky::kSuns; i++) {
                 const bool wanted = sun_.day > 0 && (i == sun_.from || i == sun_.to) && (l == 0 || (i > 0 && i < sky::kSuns - 1));
-                if (!wanted) sunLight_[l][i].Reset();
-                else if (!sunLight_[l][i]) sunLight_[l][i] = g_.packed(home_ / "data/pack" / (std::string(kLayer[l]) + "_sun" + std::to_string(i) + ".tex"));
+                keep(sunLight_[l][i], wanted, std::string(kLayer[l]) + "_sun" + std::to_string(i));
             }
+        g_.load(all);
     }
     ID3D11ShaderResourceView* sunView(int layer, int i) const { return sunLight_[layer][i].Get(); }
 
@@ -757,10 +818,8 @@ private:
         const float ca = std::cos(0.14f), sa = std::sin(0.14f);
         frame_.ledAt = {p.center.x + 0.021f * ca - 0.020f * sa, p.center.y + 0.021f * sa + 0.020f * ca, p.center.z - p.size.z / 2 + 0.0105f, 0};
         // clouds: saved every few seconds, played forward and then back, with soft blends between
-        const int frames = max(2, cloudFrames());
-        const float q = std::fmod(t / 14.f, float(2 * (frames - 1))), pos = q < frames - 1 ? q : 2 * (frames - 1) - q;
-        const int i0 = min(int(pos), frames - 2);
-        frame_.skyMix = {float(i0), float(i0 + 1), pos - i0, boltSide_};
+        const auto sky2 = clouds_.at(g_, t);
+        frame_.skyMix = {sky2.a, sky2.b, sky2.share, boltSide_};
         drive(t);
         glass_.step(min(dt, 0.1f), w.rain, w.wind);
         g_.write(cb_.Get(), &frame_, sizeof frame_);
@@ -800,12 +859,6 @@ private:
         int in = 0, out = 0;
         for (int i = 0; i < 8; i++) in |= int(hash(std::floor((beat + float(i) * 3) / 5) * 1.37f + float(i)) > 0.52f) << i, out |= int(hash(std::floor((beat - 1 + float(i) * 3) / 5) * 1.37f + float(i)) > 0.52f) << ((i * 3) % 8);
         frame_.board = terminal_.flashing ? F4{0, hash(std::floor(t * 13)) > 0.4f ? 1.f : 0.f, 0, 0} : F4{1, hash(std::floor(t * 4)) > 0.86f ? 1.f : 0.f, float(in), float(out)};
-    }
-
-    int cloudFrames() {
-        D3D11_SHADER_RESOURCE_VIEW_DESC d;
-        clouds_->GetDesc(&d);
-        return int(d.Texture2DArray.ArraySize);
     }
 
     // Four cars take turns: two cross on the street in front, two use the road through the valley. x, y, z, heading. w < -50: not here.
@@ -917,11 +970,14 @@ static std::unique_ptr<World> makeWorld(const std::string& id, const std::vector
     return std::make_unique<Room>(gpu, home, w, h);
 }
 
+static Gpu* g_nap = nullptr;
+
 // For checking: the panel as a picture, without opening it.
-static int pictureOfMenu(Choice& choice, const std::vector<WorldInfo>& worlds, const fs::path& file, int reciter, int surah) {
+static int pictureOfMenu(Choice& choice, const std::vector<WorldInfo>& worlds, const fs::path& file, int reciter, int surah, int sleepy) {
     Menu menu(choice);
     Recital quran;
     if (reciter >= 0) quran.choose(reciter, surah);
+    quran.sleepAfter(sleepy);
     menu.worlds = worlds, menu.quran = &quran;
     const float scale = 2;
     const UINT w = UINT(Menu::kWide * scale), h = UINT(menu.tall() * scale);
@@ -947,6 +1003,8 @@ int wmain(int argc, wchar_t** argv) {
     fs::path home = fs::path(exe).parent_path(), shot;
     if (!fs::exists(home / "shaders.hlsl")) home = home.parent_path() / "live";
     double shotTime = 0, bench = 0, film = 0, speed = 1;
+    bool nap = false;             // --nap: rest and wake up right before the picture, to see that nothing changes
+    int sleepy = 0;               // --sleep MINUTES: with the sleep timer of the recitation
     int reciter = -1, surah = 1;  // --quran: play this, without sound, for pictures and tests
     bool installing = false, removing = false, quiet = false;
     bool mute = false, silent = false, pray = false, always = false;  // always: keep drawing even when covered, for testing
@@ -979,6 +1037,8 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--menu" && i + 1 < argc) menuShot = argv[++i];
         else if (a == L"--world" && i + 1 < argc) { const std::wstring k = argv[++i]; choice.world.assign(k.begin(), k.end()); }
         else if (a == L"--always") always = true;
+        else if (a == L"--nap") nap = true;
+        else if (a == L"--sleep" && i + 1 < argc) sleepy = _wtoi(argv[++i]);
         else if (a == L"--quran" && i + 2 < argc) reciter = _wtoi(argv[++i]), surah = _wtoi(argv[++i]);
         else if (a == L"--silent") silent = true;
         else if (a == L"--pray") pray = true;
@@ -1009,7 +1069,7 @@ int wmain(int argc, wchar_t** argv) {
     };
     constexpr int W = 1920, H = 1080;
     const std::vector<WorldInfo> worlds = findWorlds(home);
-    if (!menuShot.empty()) return pictureOfMenu(choice, worlds, menuShot, reciter, surah);
+    if (!menuShot.empty()) return pictureOfMenu(choice, worlds, menuShot, reciter, surah, sleepy);
     Gpu gpu;
     if (!shot.empty() || bench > 0 || film > 0) {
         gpu.start(nullptr, W, H, home / "shaders.hlsl");
@@ -1032,7 +1092,7 @@ int wmain(int argc, wchar_t** argv) {
         PlayerCard card;
         recital.volume = 0;
         room.card = &card;
-        if (reciter >= 0) recital.choose(reciter, surah), recital.play();
+        if (reciter >= 0) recital.choose(reciter, surah), recital.play(), recital.sleepAfter(sleepy);
         auto press = [&] {
             const int b = std::exchange(room.pressed, -1);
             if (b == PlayerCard::Play) recital.toggle();
@@ -1045,18 +1105,22 @@ int wmain(int argc, wchar_t** argv) {
             D3D11_QUERY_DESC qd{D3D11_QUERY_EVENT, 0};
             Com<ID3D11Query> q;
             check(gpu.device->CreateQuery(&qd, &q), "query");
-            std::vector<double> ms;
+            std::vector<double> ms, hands;
             const auto begin = std::chrono::steady_clock::now();
             for (int i = 0; std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count() < bench; i++) {
                 const auto a = std::chrono::steady_clock::now();
                 recital.update(1 / 30.f, false), card.step(1 / 30.f, recital), room.recites = recital.on();
+                gpu.time(true);
                 room.draw(100 + i / 30.0, localNow(), wallNow(), 1 / 30.f, out.rtv.Get(), W, H);
+                hands.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count());
+                gpu.time(false);
                 gpu.ctx->End(q.Get());
                 BOOL done = FALSE;
                 while (gpu.ctx->GetData(q.Get(), &done, sizeof done, 0) == S_FALSE) SwitchToThread();
                 ms.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count());
             }
-            std::sort(ms.begin(), ms.end());
+            std::sort(ms.begin(), ms.end()), std::sort(hands.begin(), hands.end());
+            gpu.report(), std::printf("processor %.2f ms for each picture\n", hands[hands.size() / 10]);
             return std::printf("%zu frames: typical %.1f ms, slowest 1%% %.1f ms (%.0f frames per second possible)\n", ms.size(), ms[ms.size() / 2], ms[ms.size() * 99 / 100], 1000 / ms[ms.size() / 2]), 0;
         }
         if (film > 0) {
@@ -1070,6 +1134,13 @@ int wmain(int argc, wchar_t** argv) {
         }
         for (double t = max(0.0, shotTime - 12); t < shotTime; t += 1 / 30.0) hand(t), listen(), room.draw(t, localNow(), wallNow(), 1 / 30.f, out.rtv.Get(), W, H);
         room.flash = flash;
+        if (nap) {
+            auto mb = [](const char* what) { PROCESS_MEMORY_COUNTERS_EX m{}; m.cb = sizeof m; GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&m), sizeof m); Com<IDXGIDevice> d; Com<IDXGIAdapter> a; Com<IDXGIAdapter3> a3; DXGI_QUERY_VIDEO_MEMORY_INFO l{}, n{}; if (SUCCEEDED(g_nap->device.As(&d)) && SUCCEEDED(d->GetAdapter(&a)) && SUCCEEDED(a.As(&a3))) a3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &l), a3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &n); std::fprintf(stderr, "%s: program %zu MB, pictures %llu MB\n", what, size_t(m.PrivateUsage >> 20), static_cast<unsigned long long>((l.CurrentUsage + n.CurrentUsage) >> 20)); };
+            g_nap = &gpu, mb("awake"), room.rest(), Sleep(400), mb("resting");
+            const auto a = std::chrono::steady_clock::now();
+            room.wake();
+            std::fprintf(stderr, "awake again after %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count());
+        }
         room.draw(shotTime, localNow(), wallNow(), 1 / 30.f, out.rtv.Get(), W, H);
         gpu.save(out.texture.Get(), shot);
         return 0;
@@ -1115,6 +1186,7 @@ int wmain(int argc, wchar_t** argv) {
     const WorldInfo* info = nullptr;
     Recital recital;  // silent until somebody presses play. It goes on when the world changes or a window covers the desktop
     PlayerCard card;
+    recital.place({settings.get(L"quran.atof", 0), settings.get(L"quran.at", 0)});
     recital.order.after = std::clamp(settings.get(L"quran.after", 0), 0, 2), recital.volume = float(std::clamp(settings.get(L"quran.volume", 70), 0, 100)) / 100;
     // Leaves the old world and enters the one that was chosen, with everything as it was left there.
     auto enter = [&] {
@@ -1163,7 +1235,8 @@ int wmain(int argc, wchar_t** argv) {
     int prayerDay = -1, second = -1;
     double shift[prayer::Count]{};  // seconds, from settings.ini, for example Asr=2 for two minutes later
     const auto begin = std::chrono::steady_clock::now();
-    double last = 0, look = 0;
+    double last = 0, look = 0, restSince = -1;
+    const double restAfter = settings.get(L"rest", 120);  // seconds behind a window until the pictures leave the memory
     bool greeted = false;
     auto now0 = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count(); };
     int frames = 0;
@@ -1236,6 +1309,7 @@ int wmain(int argc, wchar_t** argv) {
         if (!paused && !hidden && !blind) card.step(dt, recital);
         if (recital.changed) {
             recital.changed = false;
+            settings.set(L"quran.at", recital.place().seconds), settings.set(L"quran.atof", recital.place().of);
             settings.set((std::wstring(info->id.begin(), info->id.end()) + L".quran").c_str(), recital.source());
             if (recital.now().kind != Source::Tv) settings.set(L"quran.source", recital.source());
             settings.set(L"quran.surah", recital.surah()), settings.set(L"quran.after", recital.order.after), settings.set(L"quran.volume", int(std::lround(recital.volume * 100)));
@@ -1263,9 +1337,13 @@ int wmain(int argc, wchar_t** argv) {
         }
         if (paused || hidden || blind) {
             sound.update(max(dt, 0.f), world->now.rain, world->now.wind, false);
+            if (restSince < 0) restSince = now;
+            if (now - restSince > restAfter && !menu.open()) world->rest();
             Sleep(menu.open() ? 15 : 100);  // the panel stays quick even when the wallpaper rests
             continue;
         }
+        restSince = -1;
+        if (world->resting) world->wake();
         world->draw(now + 60, localNow(), wallNow(), dt, gpu.screen.Get(), bw, bh);
         gpu.dim(gpu.screen.Get(), bw, bh, fadeAt >= 0 ? 1 - ease(0, 0.33f, float(now - fadeAt)) : ease(0, 0.6f, float(now - fadeIn)));
         if (world->struck) world->struck = false, sound.thunder(1.2f + 3.5f * hash(float(now)));

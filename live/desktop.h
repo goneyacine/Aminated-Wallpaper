@@ -9,6 +9,7 @@
 
 #include <filesystem>
 #include <string>
+#include <vector>
 
 namespace desktop {
 
@@ -45,11 +46,35 @@ inline void repaint() {
     else RedrawWindow(layer(), nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
 }
 
-// True when some window covers the whole working area, so drawing would be wasted.
+// Can one not see through this window? Many programs mark theirs as layered and still paint all of it.
+inline bool solid(HWND h) {
+    const LONG_PTR style = GetWindowLongPtrW(h, GWL_EXSTYLE);
+    RECT box;
+    if (GetWindowRgnBox(h, &box) != ERROR) return false;  // cut into another shape
+    if (!(style & WS_EX_LAYERED)) return true;
+    BYTE alpha = 0;
+    DWORD how = 0;
+    return !(style & WS_EX_TRANSPARENT) && GetLayeredWindowAttributes(h, nullptr, &alpha, &how) && !(how & LWA_COLORKEY) && (!(how & LWA_ALPHA) || alpha == 255);
+}
+// What is left of `free` when these windows lie on it. Lines of one or two points between windows do not count.
+inline bool hides(const RECT& free, const std::vector<RECT>& windows) {
+    const HRGN rest = CreateRectRgnIndirect(&free), one = CreateRectRgn(0, 0, 0, 0);
+    for (const RECT& r : windows) SetRectRgn(one, r.left, r.top, r.right, r.bottom), CombineRgn(rest, rest, one, RGN_DIFF);
+    std::vector<char> data(GetRegionData(rest, 0, nullptr));
+    bool seen = false;
+    if (!data.empty() && GetRegionData(rest, DWORD(data.size()), reinterpret_cast<RGNDATA*>(data.data()))) {
+        const auto* d = reinterpret_cast<const RGNDATA*>(data.data());
+        const RECT* r = reinterpret_cast<const RECT*>(d->Buffer);
+        for (DWORD i = 0; i < d->rdh.nCount; i++) seen |= r[i].right - r[i].left > 2 && r[i].bottom - r[i].top > 2;
+    }
+    DeleteObject(rest), DeleteObject(one);
+    return !seen;
+}
+// True when a window, or several together, cover the whole working area, so drawing would be wasted.
 inline bool covered() {
     MONITORINFO m{sizeof m, {}, {}, 0};
     GetMonitorInfoW(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), &m);
-    struct Ask { RECT work; bool yes; } ask{m.rcWork, false};
+    struct Ask { RECT work; bool yes; std::vector<RECT> parts; } ask{m.rcWork, false, {}};
     EnumWindows([](HWND h, LPARAM p) -> BOOL {
         auto& a = *reinterpret_cast<Ask*>(p);
         if (!IsWindowVisible(h) || IsIconic(h)) return TRUE;
@@ -62,9 +87,10 @@ inline bool covered() {
         RECT r;
         if (FAILED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r))) GetWindowRect(h, &r);
         if (r.left <= a.work.left + 2 && r.top <= a.work.top + 2 && r.right >= a.work.right - 2 && r.bottom >= a.work.bottom - 2) return a.yes = true, FALSE;
+        if (r.right - r.left > 40 && r.bottom - r.top > 40 && solid(h)) a.parts.push_back(r);
         return TRUE;
     }, reinterpret_cast<LPARAM>(&ask));
-    return ask.yes;
+    return ask.yes || (ask.parts.size() > 1 && hides(ask.work, ask.parts));
 }
 
 struct Settings {
@@ -173,9 +199,9 @@ inline void install() {
     }
     auto put = [&](const wchar_t* key, const std::wstring& v) { RegSetKeyValueW(HKEY_CURRENT_USER, entry().c_str(), key, REG_SZ, v.c_str(), DWORD((v.size() + 1) * sizeof(wchar_t))); };
     const std::wstring quoted = L"\"" + file.wstring() + L"\"";
-    put(L"DisplayName", title()), put(L"DisplayVersion", L"2.2"), put(L"DisplayIcon", file.wstring()), put(L"InstallLocation", file.parent_path().parent_path().wstring());
+    put(L"DisplayName", title()), put(L"DisplayVersion", L"2.3"), put(L"DisplayIcon", file.wstring()), put(L"InstallLocation", file.parent_path().parent_path().wstring());
     put(L"UninstallString", quoted + L" --remove" + (lstrcmpW(name(), L"RainyDesk") ? L" --as " + std::wstring(name()) : L"")), put(L"URLInfoAbout", L"https://github.com/goneyacine/Aminated-Wallpaper");
-    const DWORD one = 1, size = 1950000;
+    const DWORD one = 1, size = 2400000;
     for (const wchar_t* k : {L"NoModify", L"NoRepair"}) RegSetKeyValueW(HKEY_CURRENT_USER, entry().c_str(), k, REG_DWORD, &one, sizeof one);
     RegSetKeyValueW(HKEY_CURRENT_USER, entry().c_str(), L"EstimatedSize", REG_DWORD, &size, sizeof size);
 }

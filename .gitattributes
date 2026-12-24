@@ -3,6 +3,7 @@
 *.bin binary
 *.npz binary
 *.exe binary
+*.cso binary
 
 # The ready-made download (.github/workflows/release.yml) holds only what the program needs.
 # To build it yourself, clone the repository instead.

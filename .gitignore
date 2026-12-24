@@ -7,7 +7,6 @@
 /old-version/
 /out/
 __pycache__/
-/live/cache/
 /live/settings.ini
 rainy-desk-error.txt
 # raw renders, 900 MB: made again by scene/render_all.sh

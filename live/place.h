@@ -52,18 +52,9 @@ struct PlaceData {
 class Place : public World {
 public:
     Place(Gpu& g, const fs::path& home, const fs::path& folder, int w, int h) : g_(g), home_(home), data_(folder / "world.ini"), w_(w), h_(h) {
-        const fs::path d = home / "data";
-        auto tex = [&](const std::string& n) { return g_.packed(folder / (n + ".tex")); };
-        for (int i = 0; i < 5; i++) outSun_[i] = tex("out_sun" + std::to_string(i)), inSun_[i] = tex("in_sun" + std::to_string(i));
-        outDay_ = tex("out_day"), outNight_ = tex("out_night"), outInfo_ = tex("out_info"), outDepth_ = tex("out_depth");
-        inDay_ = tex("in_day"), inLamp_ = tex("in_lamp"), inInfo_ = tex("in_info"), inDepth_ = tex("in_depth");
-        if (data_.fire > 0) inFire_ = tex("in_fire");
-        clouds_ = g_.packed(d / "clouds.tex"), noise_ = g_.packed(d / "noise.tex"), frames_ = cloudFrames(d / "clouds.tex");
-        out_ = g_.target(w_, h_, DXGI_FORMAT_R16G16B16A16_FLOAT), room_ = g_.target(w_, h_, DXGI_FORMAT_R16G16B16A16_FLOAT);
-        verses_ = g_.ink(d / "notes_verse_large.bin", &verseCount_), wide_ = g_.ink(d / "notes_wide.bin", &wideCount_), small_ = g_.ink(d / "notes_small.bin", &smallCount_);
+        folder_ = folder, areas(folder / "tiles.bin"), pictures();
         for (const char k : folder.filename().string()) seed_ += k;  // every world shows other texts
-        for (int i = 0; i < kGlow; i++) glow_[i] = g_.target(max(4, w_ >> (i + 1)), max(4, h_ >> (i + 1)), DXGI_FORMAT_R11G11B10_FLOAT);
-        far_ = g_.shaders("VSFull", "PSFar"), front_ = g_.shaders("VSFull", "PSRoomFront"), walker_ = g_.shaders("VSWalker", "PSWalker"), shade_ = g_.shaders("VSShade", "PSShade"), flames_ = g_.shaders("VSFire", "PSFire"), vapor_ = g_.shaders("VSFire", "PSVapor");
+        far_ = g_.shaders("VSFull", "PSFar"), front_ = g_.shaders("VSFull", "PSRoomFront"), open_ = g_.shaders("VSFull", "PSRoomOpen"), walker_ = g_.shaders("VSWalker", "PSWalker"), shade_ = g_.shaders("VSShade", "PSShade"), flames_ = g_.shaders("VSFire", "PSFire"), vapor_ = g_.shaders("VSFire", "PSVapor");
         if (!data_.swarms.empty()) for (int i = 0; i < 4; i++) mote_[i] = g_.shaders("VSMote", std::array{"PSMoteFar", "PSBird", "PSPetal", "PSMoteNear"}[size_t(i)]);
         bright_ = g_.shaders("VSFull", "PSBright"), down_ = g_.shaders("VSFull", "PSDown"), up_ = g_.shaders("VSFull", "PSUp"), film_ = g_.shaders("VSFull", "PSFilm");
         D3D11_BUFFER_DESC c{sizeof(Frame), D3D11_USAGE_DYNAMIC, D3D11_BIND_CONSTANT_BUFFER, D3D11_CPU_ACCESS_WRITE, 0, 0}, p = c;
@@ -97,6 +88,18 @@ public:
         if (data_.board > 0) board_ = std::make_unique<pcb::Screen>(), boardView_ = g_.canvas(pcb::Screen::kW, pcb::Screen::kH, &boardPaper_);
     }
 
+    // Behind a window for a while: all pictures leave the memory. People, weather and lamps are kept.
+    void rest() override {
+        if (resting) return;
+        resting = true, loaded_ = -1;
+        for (View* v : {std::addressof(outDay_), std::addressof(outNight_), std::addressof(outInfo_), std::addressof(outDepth_), std::addressof(inDay_), std::addressof(inLamp_), std::addressof(inFire_), std::addressof(inInfo_), std::addressof(inDepth_), std::addressof(noise_), std::addressof(right_), std::addressof(left_), std::addressof(verses_), std::addressof(wide_), std::addressof(small_)}) v->Reset();
+        for (int i = 0; i < 5; i++) outSun_[i].Reset(), inSun_[i].Reset();
+        clouds_ = {}, out_ = {}, room_ = {};
+        for (Target& t : glow_) t = {};
+        g_.rest();
+    }
+    void wake() override { if (resting) resting = false, day_ = -1, pictures(); }
+
     void draw(double now, const SYSTEMTIME& clock, double wall, float dt, ID3D11RenderTargetView* screen, int sw, int sh) override {
         if (clock.wDay != day_) {
             day_ = clock.wDay;
@@ -111,14 +114,20 @@ public:
         if (card && card->version != cardShown_) cardShown_ = card->version, g_.paint(cardPaper_.Get(), cardView_.Get(), card->pixels(), PlayerCard::kW * 4);
         if (board_ && board_->step(dt)) g_.paint(boardPaper_.Get(), boardView_.Get(), board_->pixels(), pcb::Screen::kW * 4);
         fill(now, w, min(dt, 0.1f));
+        suns();
         auto* c = g_.ctx.Get();
         ID3D11Buffer* b[] = {cb_.Get()};
         ID3D11Buffer* q[] = {pb_.Get()};
         c->VSSetConstantBuffers(0, 1, b), c->PSSetConstantBuffers(0, 1, b), c->VSSetConstantBuffers(3, 1, q), c->PSSetConstantBuffers(3, 1, q);
+        g_.mark("texts");
         // ---- outside
+        const Where& where = wet_ > 0.02f && data_.glass > 0 ? wetWhere_ : dry_;  // drops on the glass bend the view a little
         g_.into(out_);
-        g_.views(0, {outDay_.Get(), outSun_[from_].Get(), outSun_[from_ + 1].Get(), outNight_.Get(), outInfo_.Get(), outDepth_.Get(), nullptr, clouds_.Get(), noise_.Get()}, true);
-        g_.use(far_, g_.opaque.Get(), g_.depthOff.Get()), c->Draw(3, 0);
+        if (!where.outside.empty()) { const float black[4]{}; c->ClearRenderTargetView(out_.rtv.Get(), black); }
+        g_.views(0, {outDay_.Get(), outSun_[from_].Get(), outSun_[from_ + 1].Get(), outNight_.Get(), outInfo_.Get(), outDepth_.Get(), nullptr, clouds_.view.Get(), noise_.Get()}, true);
+        g_.use(far_, g_.opaque.Get(), g_.depthOff.Get());
+        if (where.outside.empty()) c->Draw(3, 0); else g_.parts(where.outside), g_.whole(out_);
+        g_.mark("outside");
         const UINT many = UINT(data_.umbrellas) * 13;
         const bool shades = many > 0;
         if (shades) {
@@ -149,14 +158,21 @@ public:
         }
         if (data_.fireTall > 0 && data_.fireFar > 0) fire(fireAt_, flames_, g_.add.Get());
         fly(w, true);
+        g_.mark("people+birds");
         // ---- the room in front
         g_.into(room_);
         g_.views(9, {inDay_.Get(), inSun_[from_].Get(), inSun_[from_ + 1].Get(), inLamp_.Get(), nullptr, inInfo_.Get(), inDepth_.Get(), inFire_.Get(), out_.view.Get(), right_.Get(), left_.Get()});
         g_.views(33, {verses_.Get(), nullptr, wide_.Get(), small_.Get(), boardView_.Get(), cardView_.Get()});
-        g_.use(front_, g_.opaque.Get(), g_.depthOff.Get()), c->Draw(3, 0);
+        if (where.outside.empty()) g_.use(front_, g_.opaque.Get(), g_.depthOff.Get()), c->Draw(3, 0);
+        else {
+            g_.use(open_, g_.opaque.Get(), g_.depthOff.Get()), g_.parts(where.window);
+            g_.use(front_, g_.opaque.Get(), g_.depthOff.Get()), g_.parts(where.rest), g_.whole(room_);
+        }
+        g_.mark("room");
         if (data_.fireTall > 0 && data_.fireFar <= 0) fire(fireAt_, flames_, g_.add.Get());
         if (data_.steamZ > 0) fire(steamAt_, vapor_, g_.over.Get());
         fly(w, false);
+        g_.mark("small");
         // ---- glow, then film color, as at the desk
         auto pass = [&](const Shaders& s, const Target& a, const Target& to) { g_.into(to), g_.views(0, {a.view.Get()}), g_.use(s, g_.opaque.Get(), g_.depthOff.Get()), c->Draw(3, 0); };
         ID3D11ShaderResourceView* none[40]{};
@@ -165,21 +181,37 @@ public:
         for (int i = 1; i < kGlow; i++) pass(down_, glow_[i - 1], glow_[i]);
         for (int i = kGlow - 1; i > 0; i--) g_.into(glow_[i - 1]), g_.views(0, {glow_[i].view.Get()}), g_.use(up_, g_.add.Get(), g_.depthOff.Get()), c->Draw(3, 0);
         c->PSSetShaderResources(0, 40, none), c->VSSetShaderResources(0, 40, none);
+        g_.mark("glow");
         c->OMSetRenderTargets(1, &screen, nullptr);
         const D3D11_VIEWPORT out{0, 0, float(sw), float(sh), 0, 1};
         const D3D11_RECT all{0, 0, sw, sh};
         c->RSSetViewports(1, &out), c->RSSetScissorRects(1, &all);
         g_.views(0, {room_.view.Get(), glow_[0].view.Get()});
         g_.use(film_, g_.opaque.Get(), g_.depthOff.Get()), c->Draw(3, 0);
+        g_.mark("film");
     }
 
 private:
+    void pictures() {
+        const fs::path d = home_ / "data";
+        std::vector<std::pair<View*, fs::path>> all;
+        for (const auto& [v, n] : std::initializer_list<std::pair<View*, const char*>>{{std::addressof(outDay_), "out_day"}, {std::addressof(outNight_), "out_night"}, {std::addressof(outInfo_), "out_info"}, {std::addressof(outDepth_), "out_depth"}, {std::addressof(inDay_), "in_day"}, {std::addressof(inLamp_), "in_lamp"}, {std::addressof(inInfo_), "in_info"}, {std::addressof(inDepth_), "in_depth"}}) all.push_back({v, folder_ / (std::string(n) + ".tex")});
+        if (data_.fire > 0) all.push_back({std::addressof(inFire_), folder_ / "in_fire.tex"});
+        all.push_back({std::addressof(noise_), d / "noise.tex"});
+        std::vector<std::function<void()>> jobs;
+        for (const auto& [to, file] : all) jobs.push_back([this, to, file] { *to = g_.packed(file); });
+        jobs.push_back([&] { verses_ = g_.ink(d / "notes_verse_large.bin", &verseCount_); }), jobs.push_back([&] { wide_ = g_.ink(d / "notes_wide.bin", &wideCount_); }), jobs.push_back([&] { small_ = g_.ink(d / "notes_small.bin", &smallCount_); });
+        Gpu::together(jobs);
+        clouds_.open(g_, d / "clouds.tex");
+        out_ = g_.target(w_, h_, DXGI_FORMAT_R16G16B16A16_FLOAT), room_ = g_.target(w_, h_, DXGI_FORMAT_R16G16B16A16_FLOAT);
+        for (int i = 0; i < kGlow; i++) glow_[i] = g_.target(max(4, w_ >> (i + 1)), max(4, h_ >> (i + 1)), DXGI_FORMAT_R11G11B10_FLOAT);
+    }
     static constexpr int kGlow = 6, kPeople = 12000;
     static constexpr float kPi = 3.14159265f, kCenter = 9;  // the saved clouds have their middle 9 degrees to the right
     Gpu& g_;
     fs::path home_;
     PlaceData data_;
-    int verseCount_ = 1, wideCount_ = 1, smallCount_ = 1, seed_ = 0, day_ = -1, w_, h_, frames_ = 2, from_ = 0;
+    int verseCount_ = 1, wideCount_ = 1, smallCount_ = 1, seed_ = 0, day_ = -1, w_, h_, from_ = 0;
     double nextBolt_ = 0, bolt_ = -100, lastHour_ = 0;
     float boltSide_ = 0, lampLevel_ = 1, fire_ = 1, gust_ = 1;
     Frame frame_{};
@@ -187,16 +219,42 @@ private:
     Com<ID3D11DepthStencilView> canopyDepth_;
     Com<ID3D11Buffer> ub_;
     float umbrellaOpen_ = -1;
+    // What has to be drawn where. Worked out beforehand by tiles.py for every place the eye can wander to.
+    struct Where { Areas::Parts outside, window, rest; } dry_, wetWhere_;
+    fs::path folder_;
+    int loaded_ = -1;
+
+    void areas(const fs::path& file) {
+        const Areas a(file, w_, h_);
+        if (!a.known()) return;
+        dry_ = {a.cut([&](int x, int y) { return (a.at(x, y) & 1) != 0; }), a.cut([&](int x, int y) { return a.at(x, y) == 1; }), a.cut([&](int x, int y) { return a.at(x, y) != 1; })};
+        wetWhere_ = dry_;
+        wetWhere_.outside = a.cut([&](int x, int y) { for (int v = -2; v <= 2; v++) for (int u = -3; u <= 3; u++) if (a.at(x + u, y + v) & 1) return true; return false; });
+    }
+    // Only the two suns between which the day is now are kept, and none at night.
+    void suns() {
+        const int want = frame_.daySky.w > 0 ? from_ : -1;
+        if (want == loaded_) return;
+        std::vector<std::pair<View*, fs::path>> all;
+        for (int i = 0; i < 5; i++) {
+            const bool keep = want >= 0 && (i == want || i == want + 1);
+            if (!keep) outSun_[i].Reset(), inSun_[i].Reset();
+            else if (!outSun_[i]) all.push_back({std::addressof(outSun_[i]), folder_ / ("out_sun" + std::to_string(i) + ".tex")}), all.push_back({std::addressof(inSun_[i]), folder_ / ("in_sun" + std::to_string(i) + ".tex")});
+        }
+        g_.load(all);
+        loaded_ = want;
+    }
     std::unique_ptr<crowd::Crowd> crowd_;
     View people_;
     Com<ID3D11Buffer> cb_, pb_, fb_, sb_, peopleBuffer_;
     Target out_, room_, glow_[kGlow];
-    View outDay_, outNight_, outInfo_, outDepth_, outSun_[5], inDay_, inLamp_, inFire_, inInfo_, inDepth_, inSun_[5], clouds_, noise_, right_, left_, verses_, wide_, small_, cardView_, boardView_;
+    Clouds clouds_;
+    View outDay_, outNight_, outInfo_, outDepth_, outSun_[5], inDay_, inLamp_, inFire_, inInfo_, inDepth_, inSun_[5], noise_, right_, left_, verses_, wide_, small_, cardView_, boardView_;
     Com<ID3D11Texture2D> cardPaper_, boardPaper_;
     std::unique_ptr<pcb::Screen> board_;
     int cardShown_ = -1;
     F4 fireAt_{}, steamAt_{};
-    Shaders canopy_, canopyShade_, mote_[4], far_, front_, walker_, shade_, flames_, vapor_, bright_, down_, up_, film_;
+    Shaders canopy_, canopyShade_, mote_[4], far_, open_, front_, walker_, shade_, flames_, vapor_, bright_, down_, up_, film_;
 
     // Draws what lives outside, before the room, or inside, after it.
     void fly(const Weather& w, bool outside) {
@@ -214,13 +272,6 @@ private:
             const int look = s.kind == Swarm::Birds ? 1 : s.kind == Swarm::Petals ? 2 : outside ? 0 : 3;
             g_.use(mote_[look], look == 1 || look == 2 || s.kind == Swarm::Moths ? g_.over.Get() : g_.add.Get(), g_.depthOff.Get()), c->Draw(UINT(n) * 6, 0);
         }
-    }
-    static int cloudFrames(const fs::path& file) {
-        std::ifstream in(file, std::ios::binary);
-        uint32_t head[4]{};
-        in.read(reinterpret_cast<char*>(head), 16);
-        const auto all = fs::file_size(file);
-        return head[1] && head[2] ? max(2, int((all - 16) / (uintmax_t(head[1]) * head[2] * 4))) : 2;
     }
     void hands() {
         touch.check();
@@ -258,13 +309,11 @@ private:
         for (int i = 0; i < 3; i++) day[i] = (s.sky[i] + (flat - s.sky[i]) * grey) * shade * (1 + (tan_[i] - 1) * w.dust), sun[i] = s.tone[i] * power;
         const auto way = sky::overPlace(share, data_.latitude, data_.heading);
         const float el = min(way[1], max(s.high, -8.f)), a = (way[0] + kCenter) * kPi / 180, e = el * kPi / 180;
-        const int frames = max(2, frames_);
-        const float q = std::fmod(t / 14.f, float(2 * (frames - 1))), pos = q < float(frames - 1) ? q : float(2 * (frames - 1)) - q;
-        const int i0 = min(int(pos), frames - 2);
+        const auto sky2 = clouds_.at(g_, t);
         const float cold = ease(12, 4, s.high);
         frame_.C1 = {0, 0, 0, t}, frame_.screen = {float(w_), float(h_), 1.f / float(w_), 1.f / float(h_)};
         frame_.light = {glow, 0, w.moon, mosque}, frame_.air = {w.rain, w.fog, w.wind * gust_, t};
-        frame_.skyMix = {float(i0), float(i0 + 1), pos - float(i0), boltSide_};
+        frame_.skyMix = {sky2.a, sky2.b, sky2.share, boltSide_};
         frame_.daySky = {day[0], day[1], day[2], s.day}, frame_.sunTone = {sun[0], sun[1], sun[2], w.cloud};
         frame_.sunWay = {std::sin(a) * std::cos(e), std::cos(a) * std::cos(e), std::sin(e), mix};
         frame_.lamps = {dark, 1, lampLevel_, 1}, frame_.snowy = {w.snow, w.cover, cold, s.dusk};

@@ -45,15 +45,15 @@ public:
         glide(adhan_, adhanOn ? 0.42f * volume : 0, dt, 0.8f);
         for (Clip& t : thunder_) glide(t, rainOn && seen ? 0.50f * volume * duck * duck : 0, dt, 3);
         if (wait_ > 0 && (wait_ -= dt) <= 0 && rainOn && seen) play(thunder_[next_ % 3]), next_++;
+        // behind a window nothing is heard: then the whole sound engine sleeps until the next adhan
+        bool heard = rain_.level > 0.0004f || wind_.level > 0.0004f || wait_ > 0 || praying();
+        for (const Clip& t : thunder_) heard |= queued(t);
+        awake(heard);
     }
     void thunder(float seconds) { if (wait_ <= 0) wait_ = seconds; }
-    void adhan() { if (adhanOn && allOn) play(adhan_); }
-    bool praying() const {
-        if (!adhan_.voice) return false;
-        XAUDIO2_VOICE_STATE s;
-        adhan_.voice->GetState(&s);
-        return s.BuffersQueued > 0;
-    }
+    void adhan() { if (adhanOn && allOn) awake(true), play(adhan_); }
+    bool praying() const { return queued(adhan_); }
+    bool asleep() const { return !awake_; }
     // For tests: everything runs as usual but nothing reaches the speakers, and the loudness can be read.
     HRESULT silent() {
         IUnknown* meter = nullptr;
@@ -79,8 +79,31 @@ public:
     void hush() { if (adhan_.voice) adhan_.voice->Stop(), adhan_.voice->FlushSourceBuffers(); }
 
 private:
+    // A file seen as memory: Windows brings in only what is really played, and takes it back when others need the room.
+    struct Bytes {
+        const char* at = nullptr;
+        size_t length = 0;
+        Bytes() = default;
+        Bytes(const Bytes&) = delete;
+        Bytes& operator=(const Bytes&) = delete;
+        ~Bytes() { if (at) UnmapViewOfFile(at); }
+        void open(const std::filesystem::path& file) {
+            const HANDLE f = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            LARGE_INTEGER n{};
+            if (f == INVALID_HANDLE_VALUE) return;
+            if (const HANDLE m = GetFileSizeEx(f, &n) && n.QuadPart > 0 ? CreateFileMappingW(f, nullptr, PAGE_READONLY, 0, 0, nullptr) : nullptr) at = static_cast<const char*>(MapViewOfFile(m, FILE_MAP_READ, 0, 0, 0)), length = at ? size_t(n.QuadPart) : 0, CloseHandle(m);
+            CloseHandle(f);
+        }
+        const char* data() const { return at; }
+        size_t size() const { return length; }
+        const char& operator[](size_t i) const { return at[i]; }
+        void soon() const {  // fetch it before the sound begins
+            WIN32_MEMORY_RANGE_ENTRY r{const_cast<char*>(at), length};
+            if (at) PrefetchVirtualMemory(GetCurrentProcess(), 1, &r, 0);
+        }
+    };
     struct Clip {
-        std::vector<char> bytes;
+        Bytes bytes;
         IXAudio2SourceVoice* voice = nullptr;
         size_t start = 0, size = 0;
         bool loop = false;
@@ -95,8 +118,7 @@ private:
     int next_ = 0;
 
     void load(const std::filesystem::path& file, Clip& c, bool loop) {
-        std::ifstream in(file, std::ios::binary);
-        c.bytes.assign(std::istreambuf_iterator<char>(in), {});
+        c.bytes.open(file);
         if (c.bytes.size() < 48 || std::memcmp(c.bytes.data(), "RIFF", 4)) return;
         WAVEFORMATEX format{};
         for (size_t p = 12; p + 8 <= c.bytes.size();) {
@@ -109,9 +131,16 @@ private:
         c.loop = loop;
         if (c.size && format.nChannels) engine_->CreateSourceVoice(&c.voice, &format);
     }
+    bool awake_ = true;
+    void awake(bool on) { if (on != awake_ && engine_) awake_ = on, on ? void(engine_->StartEngine()) : engine_->StopEngine(); }
+    static bool queued(const Clip& c) {
+        XAUDIO2_VOICE_STATE s{};
+        if (c.voice) c.voice->GetState(&s);
+        return s.BuffersQueued > 0;
+    }
     void play(Clip& c) {
         if (!c.voice) return;
-        c.voice->Stop(), c.voice->FlushSourceBuffers();
+        c.voice->Stop(), c.voice->FlushSourceBuffers(), c.bytes.soon();
         XAUDIO2_BUFFER b{};
         b.AudioBytes = UINT32(c.size), b.pAudioData = reinterpret_cast<const BYTE*>(c.bytes.data() + c.start), b.Flags = XAUDIO2_END_OF_STREAM, b.LoopCount = c.loop ? XAUDIO2_LOOP_INFINITE : 0;
         if (SUCCEEDED(c.voice->SubmitSourceBuffer(&b))) c.voice->Start();

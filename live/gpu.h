@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -42,6 +44,10 @@ public:
     Shaders shaders(const char* vs, const char* ps);
     Target target(int w, int h, DXGI_FORMAT format, bool mips = false);
     View packed(const std::filesystem::path& file);                     // our own .tex files
+    // Several files at the same time. The jobs may only make things, never draw.
+    static void together(const std::vector<std::function<void()>>& jobs);
+    void load(const std::vector<std::pair<View*, std::filesystem::path>>& all);
+    void rest();  // everything that was let go really leaves the memory
     View picture(const std::filesystem::path& file, bool srgb, bool mips = true);  // PNG and JPG
     View pixels(const void* data, int w, int h, DXGI_FORMAT format, int stride, int layers = 1);
     View ink(const std::filesystem::path& file, int* count);             // a stack of texts: how much ink on every point
@@ -51,18 +57,31 @@ public:
     void write(ID3D11Buffer* buffer, const void* data, size_t bytes);
     void use(const Shaders& s, ID3D11BlendState* blend, ID3D11DepthStencilState* depth);
     void into(const Target& t, ID3D11DepthStencilView* depth = nullptr);
+    void whole(const Target& t) { const D3D11_RECT r{0, 0, t.w, t.h}; ctx->RSSetScissorRects(1, &r); }
+    void parts(const std::vector<D3D11_RECT>& all);  // the full-screen triangle, but only inside these rectangles
     void views(int slot, std::initializer_list<ID3D11ShaderResourceView*> list, bool vertex = false);
     void film(ID3D11Texture2D* texture, std::FILE* to);  // one raw RGBA frame, for making a video
     void again();                                                       // sets the basic state once more, after everything was let go
     void dim(ID3D11RenderTargetView* to, int w, int h, float level);
     void save(ID3D11Texture2D* texture, const std::filesystem::path& file);  // BMP, for checking the result
+    // For the speed test: how long each step takes by the clock of the graphics chip itself.
+    void mark(const char* name) { if (timing_) stamp(name); }
+    void time(bool begin);      // around one picture
+    void report();              // the undisturbed pictures: a tenth of all were faster
 
 private:
     std::string source_;
     std::filesystem::path shaderFile_;
-    std::filesystem::file_time_type changed_{};
+    uint64_t source_sum_ = 0;
     Com<ID3D11RasterizerState> raster_;
     Com<ID3D11SamplerState> samplers_[4];
     Com<ID3D11BlendState> dim_;
     Shaders dark_;
+    bool timing_ = false;
+    Com<ID3D11Query> span_;
+    std::vector<std::pair<const char*, Com<ID3D11Query>>> marks_;
+    size_t used_ = 0;
+    std::vector<std::string> names_;
+    std::map<std::string, std::vector<double>> took_;
+    void stamp(const char* name);
 };

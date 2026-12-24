@@ -34,6 +34,8 @@ It downloads the program (about 790 MB) into your own user folder and starts it.
 
 The first time, its panel opens by itself: choose your world. Later, double-click "Rainy Desk menu" on the desktop to open the panel, or click its icon next to the clock (Windows often hides it behind the small arrow there).
 
+**To save space (optional):** Windows can keep the pictures compressed without any loss, 2.3 GB become about 0.8. It takes a few minutes: `compact /c /i /q /exe:lzx /s:"%LOCALAPPDATA%\RainyDesk\live\data" *.tex *.bin`
+
 **To remove it:** Windows Settings, Apps, "Rainy Desk", Uninstall.
 
 ## What it does
@@ -44,11 +46,11 @@ The first time, its panel opens by itself: choose your world. Later, double-clic
 - **A laptop at work.** A terminal shows Claude Code writing firmware and shaders. All of it is made up, and the script is in `live/data/terminal.txt`.
 - **Mushaf and wall texts.** Two new mushaf pages every day (riwayat Warsh). One wall note changes every five minutes, the verses once a day.
 - **Prayer times** for 29 cities, Algiers first. The mosque shines brighter at all five prayers. A soft adhan plays for all except Fajr.
-- **Quran.** A radio in every world, a television with the live channels in Makkah and Madinah: 21 reciters, all surahs, in order or shuffled. Plays from the internet, only when you press play.
+- **Quran.** A radio in every world, a television with the live channels in Makkah and Madinah: 22 reciters, all surahs, in order or shuffled, with a sleep timer. Plays from the internet, only when you press play.
 - **More worlds.** The same desk as pixel art or as a living blueprint, and real places seen from a room: see [docs/design-3-ten-worlds.md](docs/design-3-ten-worlds.md).
-- **Behind your icons.** It pauses when a window covers the desktop. It can start with Windows and also works as a screensaver.
+- **Behind your icons, and light.** It pauses when one window, or several together, cover the desktop. After two minutes there its pictures leave the memory; they are back in about a quarter of a second. Only what can be seen is drawn. It can start with Windows and also works as a screensaver.
 
-It needs Windows 10 or 11, a graphics chip with Direct3D 11, and about 800 MB of memory. It was made and tested on a laptop with a Ryzen 5 3500U and Vega 8 graphics, at 1920x1080.
+It needs Windows 10 or 11, a graphics chip with Direct3D 11, and about 300 to 550 MB of memory. It was made and tested on a laptop with a Ryzen 5 3500U and Vega 8 graphics, at 1920x1080.
 
 ## Build and run
 

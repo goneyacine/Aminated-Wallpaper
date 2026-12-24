@@ -74,7 +74,7 @@ public:
     static constexpr float kWide = 440;
 
 private:
-    enum Kind { WorldTile, Segment, Chip, Slider, CityBox, SourceBox, SurahBox, PlayerButton, Loudness, SoundButton, MoreButton };
+    enum Kind { WorldTile, Segment, Chip, Slider, CityBox, SourceBox, SurahBox, SleepBox, PlayerButton, Loudness, SoundButton, MoreButton };
     struct Item { D2D1_RECT_F at; Kind kind; int group, value; std::wstring text; };
     struct Line { D2D1_RECT_F at; std::wstring text; int style; };  // 0 title, 1 label, 2 quiet, 3 hour
     template <class T> using Ptr = Microsoft::WRL::ComPtr<T>;
@@ -167,6 +167,9 @@ private:
             float x = L + 2;
             if (q.surahs()) { int v = 0; for (const wchar_t* n : {L"In order", L"Shuffle", L"Repeat"}) { const float wide = width(n, center_.Get()) + 18; items_.push_back({{x, y + 2, x + wide, y + 28}, Segment, 2, v++, n}), x += wide; } }
             items_.push_back({{x + (q.surahs() ? 34.f : 24.f), y + 3, kWide - P, y + 27}, Loudness, 0, 0, L"Volume of the recitation"});
+            y += 38;
+            lines_.push_back({{P, y, L, y + 30}, L"Sleep timer", 1});
+            items_.push_back({{L, y, kWide - P, y + 30}, SleepBox, 0, 0, sleeping(q)});
             y += 40;
         }
         segments(L"Time of day", 0, {L"Auto", L"Manual"});
@@ -257,7 +260,7 @@ private:
                 t->FillRoundedRectangle(round({r.left, mid - 2, r.right, mid + 2}, 2), ink(kGlaze, 0.2f));
                 t->FillRoundedRectangle(round({r.left, mid - 2, x, mid + 2}, 2), ink(kAmber));
                 t->FillEllipse(D2D1::Ellipse({x, mid}, hot || (i.kind == Loudness ? louding_ : dragging_) ? 9.f : 8.f, hot || (i.kind == Loudness ? louding_ : dragging_) ? 9.f : 8.f), ink(kAmber));
-            } else if (i.kind == CityBox || i.kind == SourceBox || i.kind == SurahBox) {
+            } else if (i.kind == CityBox || i.kind == SourceBox || i.kind == SurahBox || i.kind == SleepBox) {
                 t->FillRoundedRectangle(round(r, 7), ink(kGlaze, hot ? 0.16f : 0.08f));
                 words(i.text, {r.left + 12, r.top, r.right - 30, r.bottom}, text_.Get(), ink(kText));
                 const float x = r.right - 18, y = (r.top + r.bottom) / 2;
@@ -344,6 +347,7 @@ private:
             case CityBox: cities(i.at); break;
             case SourceBox: sources(i.at); break;
             case SurahBox: surahs(i.at); break;
+            case SleepBox: sleeps(i.at); break;
             case PlayerButton: if (quran) i.value == 1 ? quran->toggle() : quran->turn(i.value - 1); if (changed) changed(Quran); break;
             case Loudness: break;
             case MoreButton: if (changed) { hide(); changed(More); } return;
@@ -385,6 +389,24 @@ private:
         HMENU m = CreatePopupMenu();
         for (int i = 1; i <= 114; i++) AppendMenuW(m, MF_STRING | (i == quran->surah() ? MF_CHECKED : 0) | (i > 1 && i % 23 == 1 ? MF_MENUBARBREAK : 0), UINT_PTR(i), (std::to_wstring(i) + L"  " + kSurahs[i - 1].latin + L"\t" + kSurahs[i - 1].arabic).c_str());
         if (const int id = popup(m, r); id > 0) setRecital(quran->source(), id);
+    }
+    static std::wstring sleeping(const Recital& q) {
+        const int m = q.sleep.minutes;
+        if (m == SleepTimer::Off) return L"Off";
+        if (m == SleepTimer::Surah) return L"Stops after this surah";
+        if (!q.sleep.counts()) return std::to_wstring(m) + L" minutes, from when you press play";
+        const int left = q.sleep.left(GetTickCount64());
+        return left > 1 ? L"Stops in " + std::to_wstring(left) + L" minutes" : L"Stops in less than a minute";
+    }
+    void sleeps(const D2D1_RECT_F& r) {
+        if (!window_ || !quran) return;
+        HMENU m = CreatePopupMenu();
+        const int now = quran->sleep.minutes;
+        AppendMenuW(m, MF_STRING | (now == SleepTimer::Off ? MF_CHECKED : 0), 1000, L"Off");
+        AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+        for (int v : SleepTimer::kChoices) AppendMenuW(m, MF_STRING | (now == v ? MF_CHECKED : 0), UINT_PTR(v), (std::to_wstring(v) + L" minutes").c_str());
+        if (quran->surahs()) AppendMenuW(m, MF_SEPARATOR, 0, nullptr), AppendMenuW(m, MF_STRING | (now == SleepTimer::Surah ? MF_CHECKED : 0), 1001, L"After this surah");
+        if (const int id = popup(m, r); id > 0) quran->sleepAfter(id == 1000 ? int(SleepTimer::Off) : id == 1001 ? int(SleepTimer::Surah) : id);
     }
 public:
     void setRecital(int source, int surah) { if (quran) quran->choose(source, surah); if (changed) changed(Quran); }

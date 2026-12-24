@@ -19,6 +19,7 @@ public:
         const int beat = int(time_ * 6);
         std::wstring now = std::to_wstring(int(r.state())) + L"|" + std::to_wstring(r.source()) + L"|" + std::to_wstring(r.surah()) + L"|" + std::to_wstring(r.order.after) + L"|" + std::to_wstring(int(r.volume * 10)) + (r.justTurned() ? L"v" : L"");
         if (r.state() == Recital::Playing || r.state() == Recital::Loading) now += L"|" + std::to_wstring(beat);
+        if (r.sleep.minutes) now += L"|z" + std::to_wstring(r.sleep.minutes) + L"," + std::to_wstring(r.sleep.left(GetTickCount64()));
         if (now == shown_ && !video) return;
         const bool words = now != shown_;
         shown_ = now;
@@ -72,6 +73,12 @@ private:
         if (what == Quieter || what == Louder) fill(p, x - s, y - s / 5, x + s, y + s / 5 + 1, c);
         if (what == Louder) fill(p, x - s / 5, y - s, x + s / 5 + 1, y + s, c);
     }
+    static void moon(const Paper& p, int x, int y, int r, COLORREF c) {
+        const HRGN a = CreateEllipticRgn(x - r, y - r, x + r, y + r), b = CreateEllipticRgn(x - r / 3, y - r - 3, x + r * 5 / 3, y + r - 3);
+        CombineRgn(a, a, b, RGN_DIFF);
+        const HBRUSH k = CreateSolidBrush(c);
+        FillRgn(p.dc, a, k), DeleteObject(k), DeleteObject(a), DeleteObject(b);
+    }
     void loudness(const Recital& r) {
         fill(card_, 60, 288, 580, 336, ink(8, 22, 22));
         for (int i = 0; i < 10; i++) fill(card_, 76 + i * 49, 300, 76 + i * 49 + 40, 324, float(i) < r.volume * 10 - 0.5f ? ink(255, 196, 110) : ink(40, 66, 62));
@@ -110,7 +117,9 @@ private:
                 words(card_, clock(all), {kW - 220, 300, kW - 28, 350}, 34, soft, DT_RIGHT, false, false);
                 fill(card_, 28, 276, kW - 28, 290, ink(34, 62, 58)), fill(card_, 28, 276, 28 + int((kW - 56) * std::min(1.0, at / all)), 290, gold);
             }
-            words(card_, r.surahs() ? (r.order.after == Order::Shuffle ? L"shuffle" : r.order.after == Order::Repeat ? L"repeat" : L"") : L"", {200, 300, kW - 200, 350}, 32, soft, DT_CENTER, false, false);
+            const int left = r.sleep.left(GetTickCount64());
+            if (left || r.sleep.minutes == SleepTimer::Surah) moon(card_, 212, 326, 13, gold), words(card_, left ? L"stops in " + std::to_wstring(left) + L" min" : L"last surah", {236, 300, kW - 170, 350}, 32, gold, DT_LEFT, false, false);
+            else words(card_, r.surahs() ? (r.order.after == Order::Shuffle ? L"shuffle" : r.order.after == Order::Repeat ? L"repeat" : L"") : L"", {200, 300, kW - 200, 350}, 32, soft, DT_CENTER, false, false);
         }
         // small bars that move while it plays
         if (state == Recital::Paused) sign(card_, Play, kW - 60, 42, 20, gold, true);

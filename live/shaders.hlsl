@@ -487,6 +487,7 @@ float3 looseShade(float3 p) {  // x lamp, y sun, z everything else
     float3 toLamp = lampAt.xyz - p;
     float2 lampWay = toLamp.xy / max(toLamp.z, 0.2), sunSlope = sunWay.xy / max(sunWay.z, 0.12);
     float up = p.z - lampAt.w;
+    const bool sunny = daySky.w > 0 && sunTone.g > 0, lit = lamps.z > 0;  // no shadow is worked out for a light that does not shine
     for (int k = 0; k < 12; k++) {
         float2 d = p.xy - thing[k].xy;
         float tall = thingMore[k].x, base = thing[k].z, reach = length(thingBox[k].xy) + tall * 3.2 + 0.05;
@@ -494,11 +495,9 @@ float3 looseShade(float3 p) {  // x lamp, y sun, z everything else
         float2x2 turn = float2x2(thingBox[k].z, thingBox[k].w, -thingBox[k].w, thingBox[k].z);
         float strong = thingMore[k].y * thing[k].w;
         float lampHidden = 0, sunHidden = 0;
-        [unroll] for (int j = 0; j < 3; j++) {
-            float h = max(base + tall * (0.12 + 0.38 * j) - up, 0);
-            lampHidden = max(lampHidden, smoothstep(0.5, -0.5, edge2(mul(turn, d + lampWay * h), thingBox[k].xy) / (0.0025 + h * 0.30)));
-            sunHidden = max(sunHidden, smoothstep(0.5, -0.5, edge2(mul(turn, d + sunSlope * h), thingBox[k].xy) / (0.0020 + h * 0.05)));
-        }
+        float3 h = max(base + tall * float3(0.12, 0.50, 0.88) - up, 0);
+        [branch] if (lit) [unroll] for (int j = 0; j < 3; j++) lampHidden = max(lampHidden, smoothstep(0.5, -0.5, edge2(mul(turn, d + lampWay * h[j]), thingBox[k].xy) / (0.0025 + h[j] * 0.30)));
+        [branch] if (sunny) [unroll] for (int n = 0; n < 3; n++) sunHidden = max(sunHidden, smoothstep(0.5, -0.5, edge2(mul(turn, d + sunSlope * h[n]), thingBox[k].xy) / (0.0020 + h[n] * 0.05)));
         float around = exp(-max(edge2(mul(turn, d), thingBox[k].xy), 0) / (0.006 + tall * 0.30)) * exp(-max(base - up, 0) / 0.012);
         lit3 *= 1 - strong * float3(0.80 * lampHidden, 0.94 * sunHidden, 0.46 * around);
     }
@@ -562,10 +561,13 @@ float3 throughGlass(float2 uv) {
 }
 
 static const float kDayIn = 4.6, kSunIn = 1.15;  // the eye adapts: indoors daylight counts for more
-Deep PSRoom(Full i) {
-    float zr, zi;
-    float2 pr = follow(i.uv, roomDepth, zr), at = i.uv + float2(plantShift(i.uv), 0), pi = follow(at, itemDepth, zi);
-    float4 dr = roomData.SampleLevel(Linear, pr, 0), di = itemData.SampleLevel(Linear, pi, 0), dp = itemData.SampleLevel(Point, pi, 0), dq = roomData.SampleLevel(Point, pr, 0);
+// The desk with everything (PSRoom), and the same for parts of the screen where no item stands, or where an item hides the room completely.
+Deep desk(Full i, uniform bool anyRoom, uniform bool anyItem, uniform bool plants) {
+    float zr = 2, zi = 2;
+    float2 pr = i.uv, pi = i.uv;
+    float4 dr = float4(0, 0, 0, 1), di = 0, dp = 0, dq = 0;
+    if (anyRoom) pr = follow(i.uv, roomDepth, zr), dr = roomData.SampleLevel(Linear, pr, 0), dq = roomData.SampleLevel(Point, pr, 0);
+    if (anyItem) pi = follow(plants ? i.uv + float2(plantShift(i.uv), 0) : i.uv, itemDepth, zi), di = itemData.SampleLevel(Linear, pi, 0), dp = itemData.SampleLevel(Point, pi, 0);
     float3 wr = worldAt(i.uv, zr), wi = worldAt(i.uv, zi), sr = 1, si = 1;
     [branch] if (di.w < 0.999 && dr.w > 0.5 && wr.z < lampAt.w + 0.02) sr = looseShade(wr);
     [branch] if (di.w > 0.001 && wi.z < lampAt.w + 0.16 && wi.y < 0.56) si = looseShade(wi);
@@ -622,6 +624,11 @@ Deep PSRoom(Full i) {
     o.depth = di.w > 0.5 ? deviceDepth(wi) : dr.w > 0.5 ? deviceDepth(wr) : 0.9999;
     return o;
 }
+Deep PSRoom(Full i) { return desk(i, true, true, true); }
+Deep PSRoomStill(Full i) { return desk(i, true, true, false); }  // no plant near that could sway
+Deep PSRoomBare(Full i) { return desk(i, true, false, false); }
+Deep PSRoomItem(Full i) { return desk(i, false, true, false); }
+Deep PSRoomGlass(Full i) { Deep o; o.color = float4(throughGlass(i.uv), 1), o.depth = 0.9999; return o; }  // only the window
 
 // ------------------------------------------------------------------ the loose things and the robot arm, as real 3D pieces with their own saved light
 struct LooseVertex { float3 at; float owner; float3 normal; float joint; float2 uv; float2 pad; };

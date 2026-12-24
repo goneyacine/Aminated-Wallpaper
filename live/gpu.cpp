@@ -1,12 +1,14 @@
 #include "gpu.h"
 
 #include <d3dcompiler.h>
+#include <dxgi1_3.h>
 #include <wincodec.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <fstream>
-#include <sstream>
+#include <thread>
 
 namespace fs = std::filesystem;
 
@@ -22,17 +24,25 @@ void fail(const std::string& what, HRESULT hr) {
 }
 
 static std::string read(const fs::path& file) {
-    std::ifstream in(file, std::ios::binary);
+    std::ifstream in(file, std::ios::binary | std::ios::ate);
     if (!in) fail("cannot open " + file.string());
-    std::stringstream s;
-    s << in.rdbuf();
-    return s.str();
+    std::string s(size_t(in.tellg()), 0);
+    in.seekg(0), in.read(s.data(), std::streamsize(s.size()));
+    return s;
 }
 
 void Gpu::start(HWND window, int w, int h, const fs::path& shaderFile) {
     width = w, height = h, shaderFile_ = shaderFile, source_ = read(shaderFile) + "\n#line 1 \"place.hlsl\"\n" + read(shaderFile.parent_path() / "place.hlsl");
+    // Compiled shaders are kept in cache/, together with a number that belongs to exactly this source.
+    uint64_t sum = 1469598103934665603ull;
+    for (const char c : source_) if (c != '\r') sum = (sum ^ uint8_t(c)) * 1099511628211ull;
+    const fs::path cache = shaderFile.parent_path() / "cache", key = cache / "source.txt";
     std::error_code none;
-    changed_ = max(fs::last_write_time(shaderFile, none), fs::last_write_time(shaderFile.parent_path() / "place.hlsl", none));
+    if (std::ifstream in(key); !(in >> source_sum_) || source_sum_ != sum) {
+        in.close();
+        for (const auto& e : fs::directory_iterator(cache, none)) if (e.path().extension() == ".cso") fs::remove(e.path(), none);
+        fs::create_directories(cache, none), std::ofstream(key) << sum << "\n";
+    }
     const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_0};
     if (window) {
         DXGI_SWAP_CHAIN_DESC d{};
@@ -91,11 +101,10 @@ void Gpu::again() {
 }
 
 Shaders Gpu::shaders(const char* vs, const char* ps) {
-    // Compiled shaders are kept next to the source, so the program starts quickly the second time.
     auto build = [&](const char* name, const char* model) {
         const fs::path cache = shaderFile_.parent_path() / "cache" / (std::string(name) + ".cso");
         std::error_code e;
-        if (fs::exists(cache, e) && fs::last_write_time(cache, e) > changed_) return read(cache);
+        if (fs::exists(cache, e) && fs::file_size(cache, e) > 32) return read(cache);
         Com<ID3DBlob> code, errors;
         if (FAILED(D3DCompile(source_.data(), source_.size(), "shaders.hlsl", nullptr, nullptr, name, model, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors)))
             fail(std::string("shader ") + name + ":\n" + (errors ? static_cast<const char*>(errors->GetBufferPointer()) : ""));
@@ -143,7 +152,30 @@ View Gpu::packed(const fs::path& file) {
     const int w = int(head[1]), h = int(head[2]), size = head[3] == DXGI_FORMAT_R16G16B16A16_UNORM ? 8 : 4;
     const size_t frame = size_t(w) * h * size;
     if (std::memcmp(bytes.data(), "RDT1", 4) || !frame || (bytes.size() - 16) % frame) fail("damaged file " + file.string());
+    if (bytes.size() == 16 + frame && bytes[16] == 0 && !std::memcmp(bytes.data() + 16, bytes.data() + 17, frame - 1)) return pixels(bytes.data() + 16, 1, 1, DXGI_FORMAT(head[3]), size);  // all black: one point says the same
     return pixels(bytes.data() + 16, w, h, DXGI_FORMAT(head[3]), w * size, int((bytes.size() - 16) / frame));
+}
+
+void Gpu::together(const std::vector<std::function<void()>>& jobs) {
+    std::atomic<size_t> next{0};
+    auto work = [&] { for (size_t i; (i = next++) < jobs.size();) jobs[i](); };
+    std::vector<std::jthread> more;
+    for (size_t i = 1; i < std::min<size_t>(4, jobs.size()); i++) more.emplace_back(work);
+    work();
+}
+
+void Gpu::load(const std::vector<std::pair<View*, fs::path>>& all) {
+    std::vector<std::function<void()>> jobs;
+    for (const auto& [to, file] : all) jobs.push_back([this, to, file] { *to = packed(file); });
+    together(jobs);
+}
+
+void Gpu::rest() {
+    ctx->ClearState(), ctx->Flush();
+    Com<IDXGIDevice3> d;
+    if (SUCCEEDED(device.As(&d))) d->Trim();
+    again();
+    SetProcessWorkingSetSize(GetCurrentProcess(), SIZE_T(-1), SIZE_T(-1));
 }
 
 View Gpu::picture(const fs::path& file, bool srgb, bool mips) {
@@ -251,6 +283,10 @@ void Gpu::into(const Target& t, ID3D11DepthStencilView* depth) {
     ctx->RSSetViewports(1, &v), ctx->RSSetScissorRects(1, &all);
 }
 
+void Gpu::parts(const std::vector<D3D11_RECT>& all) {
+    for (const D3D11_RECT& r : all) ctx->RSSetScissorRects(1, &r), ctx->Draw(3, 0);
+}
+
 void Gpu::views(int slot, std::initializer_list<ID3D11ShaderResourceView*> list, bool vertex) {
     ctx->PSSetShaderResources(slot, UINT(list.size()), list.begin());
     if (vertex) ctx->VSSetShaderResources(slot, UINT(list.size()), list.begin());
@@ -306,4 +342,38 @@ void Gpu::dim(ID3D11RenderTargetView* to, int w, int h, float level) {
     ctx->OMSetRenderTargets(1, &to, nullptr), ctx->RSSetViewports(1, &v), ctx->RSSetScissorRects(1, &all);
     use(dark_, nullptr, depthOff.Get()), ctx->OMSetBlendState(dim_.Get(), f, ~0u);
     ctx->Draw(3, 0);
+}
+
+void Gpu::stamp(const char* name) {
+    if (used_ == marks_.size()) {
+        const D3D11_QUERY_DESC d{D3D11_QUERY_TIMESTAMP, 0};
+        marks_.emplace_back(name, nullptr);
+        check(device->CreateQuery(&d, &marks_.back().second), "clock");
+    }
+    marks_[used_].first = name, ctx->End(marks_[used_++].second.Get());
+}
+
+void Gpu::time(bool begin) {
+    if (!span_) { const D3D11_QUERY_DESC d{D3D11_QUERY_TIMESTAMP_DISJOINT, 0}; check(device->CreateQuery(&d, &span_), "clock"); }
+    if (begin) { timing_ = true, used_ = 0, ctx->Begin(span_.Get()), stamp("start"); return; }
+    stamp("end"), ctx->End(span_.Get());
+    D3D11_QUERY_DATA_TIMESTAMP_DISJOINT span;
+    while (ctx->GetData(span_.Get(), &span, sizeof span, 0) == S_FALSE) SwitchToThread();
+    std::vector<UINT64> at(used_);
+    for (size_t i = 0; i < used_; i++) while (ctx->GetData(marks_[i].second.Get(), &at[i], sizeof(UINT64), 0) == S_FALSE) SwitchToThread();
+    if (span.Disjoint) return;
+    std::map<std::string, double> now;  // a mark names the step that has just ended
+    for (size_t i = 1; i < used_; i++) {
+        const std::string n = marks_[i].first;
+        if (std::find(names_.begin(), names_.end(), n) == names_.end()) names_.push_back(n);
+        now[n] += double(at[i] - at[i - 1]) * 1000 / double(span.Frequency);
+    }
+    for (const auto& [n, ms] : now) took_[n].push_back(ms);
+    took_["all"].push_back(double(at[used_ - 1] - at[0]) * 1000 / double(span.Frequency));
+}
+
+void Gpu::report() {
+    names_.push_back("all");
+    for (const std::string& n : names_) { auto& v = took_[n]; std::sort(v.begin(), v.end()); if (!v.empty()) std::printf("%s %.2f  ", n.c_str(), v[v.size() / 10]); }
+    std::printf("(ms on the graphics chip)\n");
 }

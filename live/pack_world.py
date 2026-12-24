@@ -68,6 +68,7 @@ surface("in", room, 50)
 if only_room:
     import subprocess
     subprocess.run([sys.executable, str(HERE / "words_only.py"), place], check=True)
+    subprocess.run([sys.executable, str(HERE / "tiles.py"), place], check=True)
     if "--keep" not in sys.argv:
         (RAW / f"{place}_room.npz").unlink()
     print(place, "room", sum(f.stat().st_size for f in OUT.iterdir()) // 2 ** 20, "MB")
@@ -106,6 +107,8 @@ moth = about.get("moth") or (about["lamp_at"][:3] + [0.3] if "lamp_at" in about 
 view.update(zip(("mothx", "mothy", "mothz", "mothreach"), moth))
 lines = [f"{k}={v}" for k, v in about["view"].items()] + [f"place={about['place']}", f"order={about['order']}"] + [f"kind={k} {n}" for k, n in about["kinds"]] + [f"swarm={s}" for s in about.get("swarms", ())] + player.lines(place)
 (OUT / "world.ini").write_text("\n".join([f"name={about['name']}"] + lines) + "\n", encoding="utf8")
+import subprocess
+subprocess.run([sys.executable, str(HERE / "tiles.py"), place], check=True)  # which parts of the screen need which drawing
 print(place, sum(f.stat().st_size for f in OUT.iterdir()) // 2 ** 20, "MB")
 if "--keep" not in sys.argv:
     for part in ("day", "night", "room"):
