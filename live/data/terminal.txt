@@ -1,0 +1,137 @@
+# What the terminal on the laptop shows. All of it is made up. First letter of each line:
+# > the user types    * Claude writes    = a tool is used    | its result    ~ SECONDS WORD thinking
+# @ NUMBER of the next code line    space, + or - a line of code    _ empty line    . SECONDS wait    x clear    ! flash or ! done
+> add modbus rtu to the compact plc
+~ 3.5 Thinking
+* I'll look at the serial driver first.
+= Read(firmware/drivers/rs485.c)
+| 214 lines
+= Search("holding register")
+| 3 files
+~ 2.5 Pondering
+* Adding the frame parser with a CRC check.
+= Write(firmware/modbus/rtu.c)
+@ 1
++ #include "rtu.h"
++ 
++ static uint16_t crc16(const uint8_t *p, size_t n)
++ {
++     uint16_t crc = 0xFFFF;
++     while (n--) {
++         crc ^= *p++;
++         for (int i = 0; i < 8; i++)
++             crc = (crc & 1) ? (crc >> 1) ^ 0xA001
++                             : crc >> 1;
++     }
++     return crc;
++ }
++ 
++ bool rtu_accept(const rtu_frame_t *f)
++ {
++     return f->length >= 4
++         && crc16(f->data, f->length) == 0;
++ }
+. 1.5
+= Edit(firmware/main.c)
+@ 87
+      rs485_init(19200);
+-     scan_cycle_start(10);
++     rtu_start(SLAVE_ID, registers);
++     scan_cycle_start(10);
+. 1
+= Bash(cmake --build build)
+| Linking CXX executable plc.elf
+| FLASH: 21%  RAM: 34%
+= Bash(ctest --test-dir build)
+| 100% tests passed, 48 of 48
+. 1
+* Tests pass. Loading it onto the PLC.
+= Bash(plctool flash build/plc.elf)
+! flash
+| Connected: Compact PLC, USB
+~ 6.0 Flashing
+| Verified. Running.
+! done
+. 1.5
+* Modbus RTU is live. RUN is green.
+. 9
+x
+> make the robot arm move smoothly
+~ 3.0 Thinking
+= Read(arm/trajectory.py)
+| 96 lines
+* The joints jump at each waypoint. A quintic
+* curve keeps speed and acceleration smooth.
+= Edit(arm/trajectory.py)
+@ 41
+- def blend(a, b, t):
+-     return a + (b - a) * t
++ def blend(a, b, t):
++     """Quintic: starts and stops gently."""
++     s = t**3 * (10 - 15 * t + 6 * t * t)
++     return a + (b - a) * s
+  
+  def plan(points, dt=0.01):
++     points = np.asarray(points, float)
+      for a, b in zip(points, points[1:]):
+          n = steps(a, b, dt)
+          yield from (blend(a, b, i / n)
+                      for i in range(n))
+. 1
+= Bash(pytest arm)
+| 31 passed in 1.84s
+~ 2.0 Checking
+* Peak jerk is 8 times lower now.
+. 9
+x
+> read the encoder with a timer, not interrupts
+~ 3.0 Thinking
+= Read(Core/Src/tim.c)
+| 188 lines
+* TIM3 has a hardware encoder mode.
+= Edit(Core/Src/encoder.c)
+@ 12
++ void encoder_init(void)
++ {
++     TIM3->SMCR = TIM_SMCR_SMS_0
++                | TIM_SMCR_SMS_1;
++     TIM3->CCMR1 = TIM_CCMR1_CC1S_0
++                 | TIM_CCMR1_CC2S_0;
++     TIM3->ARR = 0xFFFF;
++     TIM3->CR1 |= TIM_CR1_CEN;
++ }
++ 
++ int32_t encoder_delta(void)
++ {
++     static uint16_t last;
++     uint16_t now = TIM3->CNT;
++     int16_t d = (int16_t)(now - last);
++     last = now;
++     return d;
++ }
+. 1
+= Bash(make -j4)
+| text 41208  data 912  bss 7344
+* No interrupts left on that path.
+. 9
+x
+> the rain on the window should feel softer
+~ 3.5 Thinking
+= Read(shaders.hlsl)
+| 561 lines
+* I'll bend the light through each drop.
+= Edit(shaders.hlsl)
+@ 388
+  float2 slope = w.xy;
+- float3 c = town.Sample(Linear, uv).rgb;
++ float2 bent = uv - slope * inside * 0.11;
++ float3 c = town.SampleLevel(
++     Linear, bent, inside > 0.05 ? 1.2 : mist).rgb;
++ c += glint(slope) * inside;
+. 1
+= Bash(sh build.sh)
+| RainyDesk.exe ready
+~ 2.0 Looking
+* The street now hangs upside down in every drop.
+. 10
+x

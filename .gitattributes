@@ -1,0 +1,4 @@
+* -text
+*.tex binary
+*.bin binary
+*.npz binary

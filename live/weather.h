@@ -1,0 +1,64 @@
+// Weather that changes by itself. It depends only on the clock, so it is the same after a restart.
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <iterator>
+
+struct Weather {
+    float rain, fog, wind, moon;   // moon: how much light the night sky gives
+    float cloud = 0, snow = 0, storm = 0, cover = 0;  // cover: snow lying on the ground
+};
+
+namespace weather {
+
+enum Kind { Calm, Mist, Drizzle, Rain, Storm, Wind, Snow, Kinds };
+constexpr const char* kNames[Kinds] = {"calm", "mist", "drizzle", "rain", "storm", "wind", "snow"};
+constexpr Weather kLooks[Kinds] = {
+    //  rain   fog    wind   moon   cloud  snow storm
+    {0.00f, 0.60f, 0.45f, 1.50f, 0.28f, 0, 0},
+    {0.06f, 1.55f, 0.40f, 0.85f, 0.75f, 0, 0},
+    {0.45f, 1.00f, 0.75f, 0.90f, 0.82f, 0, 0},
+    {0.95f, 0.95f, 1.15f, 0.75f, 0.95f, 0, 0},
+    {1.15f, 1.00f, 2.10f, 0.65f, 1.00f, 0, 1},
+    {0.00f, 0.45f, 2.00f, 1.45f, 0.48f, 0, 0},
+    {0.00f, 0.95f, 0.55f, 0.95f, 0.88f, 1, 0},
+};
+constexpr double kChapter = 1800;  // seconds
+// Natural orders of three hours each. A storm grows out of rain. Snow comes when it is quiet and cold.
+constexpr Kind kPlans[][6] = {{Wind, Drizzle, Rain, Storm, Rain, Calm}, {Mist, Snow, Snow, Calm, Wind, Drizzle}, {Mist, Snow, Calm, Wind, Rain, Storm}, {Wind, Rain, Storm, Drizzle, Mist, Snow}};
+constexpr int kPlanCount = int(std::size(kPlans));
+
+inline double chance(double n) { const double s = std::sin(n * 12.9898 + 4.1) * 43758.5453; return s - std::floor(s); }
+inline int plan(double block) {
+    // never the same plan twice in a row: each step moves on by one to three places
+    int p = 0;
+    const double start = std::floor(block / 64) * 64;
+    for (double b = start; b <= block; b++) p = (p + 1 + int(chance(b) * (kPlanCount - 1))) % kPlanCount;
+    return p;
+}
+inline Kind kind(double chapter) { const double block = std::floor(chapter / 6); return kPlans[plan(block)][int(chapter - block * 6)]; }
+
+inline float coverAfter(double chapter) {
+    float c = 0;
+    for (double k = chapter - 5; k <= chapter; k++) {
+        const Kind w = kind(k);
+        c = std::clamp(c + (w == Snow ? 0.85f : w == Calm || w == Mist ? -0.55f : -1.0f), 0.f, 1.f);
+    }
+    return c;
+}
+
+inline float ease(float a, float b, float v) { v = std::clamp((v - a) / (b - a), 0.f, 1.f); return v * v * (3 - 2 * v); }
+inline Weather blend(const Weather& a, const Weather& b, float t) {
+    auto m = [t](float x, float y) { return x + (y - x) * t; };
+    return {m(a.rain, b.rain), m(a.fog, b.fog), m(a.wind, b.wind), m(a.moon, b.moon), m(a.cloud, b.cloud), m(a.snow, b.snow), m(a.storm, b.storm), m(a.cover, b.cover)};
+}
+
+inline Weather at(double seconds) {
+    const double chapter = std::floor(seconds / kChapter);
+    const float part = float(seconds / kChapter - chapter);
+    Weather w = blend(kLooks[kind(chapter)], kLooks[kind(chapter + 1)], ease(0.72f, 1, part));
+    w.cover = coverAfter(chapter - 1) + (coverAfter(chapter) - coverAfter(chapter - 1)) * part;
+    return w;
+}
+
+}  // namespace weather

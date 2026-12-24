@@ -1,0 +1,228 @@
+{
+ "large": [
+  {
+   "surah": "سُورَةُ ࡲ۬لشَّرْحِ",
+   "english": "Ash-Sharh",
+   "number": 94,
+   "verses": [
+    5,
+    6
+   ],
+   "text": [
+    "فَإِنَّ مَعَ ࡰ۬لْعُسْرِ يُسْراً",
+    "ࡴنَّ مَعَ ࡰ۬لْعُسْرِ يُسْراࣰ࣌"
+   ],
+   "part_of_verse": false
+  },
+  {
+   "surah": "سُورَةُ ࡲ۬لرَّعْدِ",
+   "english": "Ar-Ra'd",
+   "number": 13,
+   "verses": [
+    29
+   ],
+   "text": [
+    "أَلَا بِذِكْرِ ࡴ۬للَّهِ تَطْمَئِنُّ ࡲ۬لْقُلُوبُ࣌"
+   ],
+   "part_of_verse": true
+  },
+  {
+   "surah": "سُورَةُ ࡲ۬لْبَقَرَةِ",
+   "english": "Al-Baqarah",
+   "number": 2,
+   "verses": [
+    285
+   ],
+   "text": [
+    "لَا يُكَلِّفُ ࡲ۬للَّهُ نَفْساً ࡴلَّا وُسْعَهَا࣌"
+   ],
+   "part_of_verse": true
+  },
+  {
+   "surah": "سُورَةُ ࡲ۬لطَّلَاقِ",
+   "english": "At-Talaq",
+   "number": 65,
+   "verses": [
+    3
+   ],
+   "text": [
+    "وَمَنْ يَّتَوَكَّلْ عَلَى ࡰ۬للَّهِ فَهُوَ حَسْبُهُۥٓ࣌"
+   ],
+   "part_of_verse": true
+  },
+  {
+   "surah": "سُورَةُ ࡲ۬لْبَقَرَةِ",
+   "english": "Al-Baqarah",
+   "number": 2,
+   "verses": [
+    151
+   ],
+   "text": [
+    "فَاذْكُرُونِےٓ أَذْكُرْكُمْ وَاشْكُرُواْ لِے وَلَا تَكْفُرُونِ࣌"
+   ],
+   "part_of_verse": false
+  },
+  {
+   "surah": "سُورَةُ طَهٜ",
+   "english": "Ta-Ha",
+   "number": 20,
+   "verses": [
+    24,
+    25
+   ],
+   "text": [
+    "رَبِّ ࡴٜشْرَحْ لِے صَدْرِے",
+    "وَيَسِّرْ لِيَ أَمْرِے"
+   ],
+   "part_of_verse": true
+  },
+  {
+   "surah": "سُورَةُ ࡲ۬لزُّمَرِ",
+   "english": "Az-Zumar",
+   "number": 39,
+   "verses": [
+    50
+   ],
+   "text": [
+    "لَا تَقْنَطُواْ مِن رَّحْمَةِ ࡴ۬للَّهِ࣌"
+   ],
+   "part_of_verse": true
+  },
+  {
+   "surah": "سُورَةُ ࡲ۬لضُّحٜيٰ",
+   "english": "Ad-Duha",
+   "number": 93,
+   "verses": [
+    5
+   ],
+   "text": [
+    "وَلَسَوْفَ يُعْطِيكَ رَبُّكَ فَتَرْضٜىٰٓ࣌"
+   ],
+   "part_of_verse": false
+  },
+  {
+   "surah": "سُورَةُ ࡲ۬لطَّلَاقِ",
+   "english": "At-Talaq",
+   "number": 65,
+   "verses": [
+    2,
+    3
+   ],
+   "text": [
+    "وَمَنْ يَّتَّقِ ࡴ۬للَّهَ يَجْعَل لَّهُۥ مَخْرَجاࣰ",
+    "وَيَرْزُقْهُ مِنْ حَيْثُ لَا يَحْتَسِبُ࣌"
+   ],
+   "part_of_verse": true
+  }
+ ],
+ "small": [
+  {
+   "surah": "سُورَةُ طَهٜ",
+   "english": "Ta-Ha",
+   "number": 20,
+   "verses": [
+    111
+   ],
+   "text": [
+    "وَقُل رَّبِّ زِدْنِے عِلْماࣰ࣌"
+   ],
+   "part_of_verse": true
+  },
+  {
+   "surah": "سُورَةُ هُودٍ",
+   "english": "Hud",
+   "number": 11,
+   "verses": [
+    88
+   ],
+   "text": [
+    "وَمَا تَوْفِيقِيَ إِلَّا بِاللَّهِ࣌"
+   ],
+   "part_of_verse": true
+  },
+  {
+   "surah": "سُورَةُ إِبْرٰهِيمَ",
+   "english": "Ibrahim",
+   "number": 14,
+   "verses": [
+    9
+   ],
+   "text": [
+    "لَئِن شَكَرْتُمْ لَأَزِيدَنَّكُمْ"
+   ],
+   "part_of_verse": true
+  },
+  {
+   "surah": "سُورَةُ ࡲ۬لْبَقَرَةِ",
+   "english": "Al-Baqarah",
+   "number": 2,
+   "verses": [
+    152
+   ],
+   "text": [
+    "إِنَّ ࡰ۬للَّهَ مَعَ ࡰ۬لصَّٰبِرِينَ࣌"
+   ],
+   "part_of_verse": true
+  },
+  {
+   "surah": "سُورَةُ ءَالِ عِمْرَانَ",
+   "english": "Aal Imran",
+   "number": 3,
+   "verses": [
+    173
+   ],
+   "text": [
+    "حَسْبُنَا ࡰ۬للَّهُ وَنِعْمَ ࡰ۬لْوَكِيلُ࣌"
+   ],
+   "part_of_verse": true
+  },
+  {
+   "surah": "سُورَةُ ࡲ۬لْحَدِيدِ",
+   "english": "Al-Hadid",
+   "number": 57,
+   "verses": [
+    4
+   ],
+   "text": [
+    "وَهُوَ مَعَكُمُۥٓ أَيْنَ مَا كُنتُمْ࣌"
+   ],
+   "part_of_verse": true
+  },
+  {
+   "surah": "سُورَةُ ࡲ۬لنَّحْلِ",
+   "english": "An-Nahl",
+   "number": 16,
+   "verses": [
+    127
+   ],
+   "text": [
+    "وَاصْبِرْ࣌ وَمَا صَبْرُكَ إِلَّا بِاللَّهِ࣌"
+   ],
+   "part_of_verse": true
+  },
+  {
+   "surah": "سُورَةُ ࡲ۬لْعَلَقِ",
+   "english": "Al-Alaq",
+   "number": 96,
+   "verses": [
+    1
+   ],
+   "text": [
+    "ࡰٜقْرَأْ بِاسْمِ رَبِّكَ ࡰ۬لذِے خَلَقَ࣌"
+   ],
+   "part_of_verse": false
+  },
+  {
+   "surah": "سُورَةُ ࡲ۬لضُّحٜيٰ",
+   "english": "Ad-Duha",
+   "number": 93,
+   "verses": [
+    11
+   ],
+   "text": [
+    "وَأَمَّا بِنِعْمَةِ رَبِّكَ فَحَدِّثَ࣌"
+   ],
+   "part_of_verse": false
+  }
+ ]
+}

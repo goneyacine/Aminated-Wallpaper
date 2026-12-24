@@ -1,0 +1,313 @@
+[
+ {
+  "id": "n00",
+  "kind": "dhikr",
+  "text": "سُبْحَانَ اللَّهِ الْعَظِيمِ، سُبْحَانَ اللَّهِ وَبِحَمْدِهِ",
+  "source": "Sahih al-Bukhari 6406",
+  "file": "bukhari_all.json"
+ },
+ {
+  "id": "n01",
+  "kind": "dhikr",
+  "text": "سُبْحَانَ اللَّهِ وَالْحَمْدُ لِلَّهِ وَلاَ إِلَهَ إِلاَّ اللَّهُ وَاللَّهُ أَكْبَرُ",
+  "source": "Sahih Muslim 2695",
+  "file": "muslim_all.json"
+ },
+ {
+  "id": "n02",
+  "kind": "dhikr",
+  "text": "لاَ حَوْلَ وَلاَ قُوَّةَ إِلاَّ بِاللَّهِ",
+  "source": "Sahih al-Bukhari 6384",
+  "file": "bukhari_all.json"
+ },
+ {
+  "id": "n03",
+  "kind": "dhikr",
+  "text": "لاَ إِلَهَ إِلاَّ اللَّهُ وَحْدَهُ لاَ شَرِيكَ لَهُ، لَهُ الْمُلْكُ، وَلَهُ الْحَمْدُ، وَهُوَ عَلَى كُلِّ شَىْءٍ قَدِيرٌ",
+  "source": "Sahih al-Bukhari 3293",
+  "file": "bukhari_all.json"
+ },
+ {
+  "id": "n04",
+  "kind": "dua",
+  "text": "اللَّهُمَّ إِنِّي أَسْأَلُكَ عِلْمًا نَافِعًا، وَرِزْقًا طَيِّبًا، وَعَمَلاً مُتَقَبَّلاً",
+  "source": "Sunan Ibn Majah 925",
+  "file": "h_ibnmajah_925.json"
+ },
+ {
+  "id": "n05",
+  "kind": "dua",
+  "text": "اللَّهُمَّ إِنِّي أَسْأَلُكَ الْهُدَى وَالتُّقَى وَالْعَفَافَ وَالْغِنَى",
+  "source": "Sahih Muslim 2721",
+  "file": "muslim_all.json"
+ },
+ {
+  "id": "n06",
+  "kind": "dua",
+  "text": "اللَّهُمَّ أَعِنِّي عَلَى ذِكْرِكَ وَشُكْرِكَ وَحُسْنِ عِبَادَتِكَ",
+  "source": "Sunan Abi Dawud 1522",
+  "file": "abudawud_all.json"
+ },
+ {
+  "id": "n07",
+  "kind": "dua",
+  "text": "اللَّهُمَّ آتِ نَفْسِي تَقْوَاهَا وَزَكِّهَا أَنْتَ خَيْرُ مَنْ زَكَّاهَا",
+  "source": "Sahih Muslim 2722",
+  "file": "muslim_all.json"
+ },
+ {
+  "id": "n08",
+  "kind": "dua",
+  "text": "اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنْ عِلْمٍ لاَ يَنْفَعُ وَمِنْ قَلْبٍ لاَ يَخْشَعُ",
+  "source": "Sahih Muslim 2722",
+  "file": "muslim_all.json"
+ },
+ {
+  "id": "n09",
+  "kind": "dua",
+  "text": "اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْهَمِّ وَالْحَزَنِ، وَالْعَجْزِ وَالْكَسَلِ",
+  "source": "Sahih al-Bukhari 6369",
+  "file": "bukhari_all.json"
+ },
+ {
+  "id": "n10",
+  "kind": "dua",
+  "text": "اللَّهُمَّ اهْدِنِي وَسَدِّدْنِي",
+  "source": "Sahih Muslim 2725",
+  "file": "muslim_all.json"
+ },
+ {
+  "id": "n11",
+  "kind": "dua",
+  "text": "يَا مُقَلِّبَ الْقُلُوبِ ثَبِّتْ قَلْبِي عَلَى دِينِكَ",
+  "source": "Jami at-Tirmidhi 2140",
+  "file": "tirmidhi_all.json"
+ },
+ {
+  "id": "n12",
+  "kind": "dua",
+  "text": "يَا حَىُّ يَا قَيُّومُ بِرَحْمَتِكَ أَسْتَغِيثُ",
+  "source": "Jami at-Tirmidhi 3524",
+  "file": "tirmidhi_all.json"
+ },
+ {
+  "id": "n13",
+  "kind": "dua",
+  "text": "رَبِّ اغْفِرْ لِي وَتُبْ عَلَىَّ إِنَّكَ أَنْتَ التَّوَّابُ الرَّحِيمُ",
+  "source": "Sunan Abi Dawud 1516",
+  "file": "abudawud_all.json"
+ },
+ {
+  "id": "n14",
+  "kind": "dua",
+  "text": "اللَّهُمَّ أَصْلِحْ لِي دِينِيَ الَّذِي هُوَ عِصْمَةُ أَمْرِي",
+  "source": "Sahih Muslim 2720",
+  "file": "muslim_all.json"
+ },
+ {
+  "id": "n15",
+  "kind": "dua",
+  "text": "اللَّهُمَّ رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً، وَفِي الآخِرَةِ حَسَنَةً، وَقِنَا عَذَابَ النَّارِ",
+  "source": "Sahih al-Bukhari 6389",
+  "file": "bukhari_all.json"
+ },
+ {
+  "id": "n16",
+  "kind": "hadith",
+  "text": "أَحَبُّ الأَعْمَالِ إِلَى اللَّهِ تَعَالَى أَدْوَمُهَا وَإِنْ قَلَّ",
+  "source": "Sahih Muslim 783",
+  "file": "muslim_all.json"
+ },
+ {
+  "id": "n17",
+  "kind": "hadith",
+  "text": "نِعْمَتَانِ مَغْبُونٌ فِيهِمَا كَثِيرٌ مِنَ النَّاسِ، الصِّحَّةُ وَالْفَرَاغُ",
+  "source": "Sahih al-Bukhari 6412",
+  "file": "bukhari_all.json"
+ },
+ {
+  "id": "n18",
+  "kind": "hadith",
+  "text": "إِنَّمَا الْأَعْمَالُ بِالنِّيَّاتِ",
+  "source": "Sahih al-Bukhari 1",
+  "file": "bukhari_all.json"
+ },
+ {
+  "id": "n19",
+  "kind": "hadith",
+  "text": "خَيْرُكُمْ مَنْ تَعَلَّمَ الْقُرْآنَ وَعَلَّمَهُ",
+  "source": "Sahih al-Bukhari 5027",
+  "file": "bukhari_all.json"
+ },
+ {
+  "id": "n20",
+  "kind": "hadith",
+  "text": "الدِّينُ النَّصِيحَةُ",
+  "source": "Sahih Muslim 55",
+  "file": "muslim_all.json"
+ },
+ {
+  "id": "n21",
+  "kind": "hadith",
+  "text": "وَالصَّلاَةُ نُورٌ وَالصَّدَقَةُ بُرْهَانٌ وَالصَّبْرُ ضِيَاءٌ",
+  "source": "Sahih Muslim 223",
+  "file": "muslim_all.json"
+ },
+ {
+  "id": "n22",
+  "kind": "hadith",
+  "text": "لا يُؤْمِنُ أَحَدُكُمْ حَتَّى يُحِبَّ لأَخِيهِ مَا يُحِبُّ لِنَفْسِهِ",
+  "source": "Sahih al-Bukhari 13",
+  "file": "bukhari_all.json"
+ },
+ {
+  "id": "n23",
+  "kind": "hadith",
+  "text": "وَمَنْ كَانَ يُؤْمِنُ بِاللَّهِ وَالْيَوْمِ الآخِرِ فَلْيَقُلْ خَيْرًا أَوْ لِيَصْمُتْ",
+  "source": "Sahih al-Bukhari 6018",
+  "file": "bukhari_all.json"
+ },
+ {
+  "id": "n24",
+  "kind": "hadith",
+  "text": "احْفَظِ اللَّهَ يَحْفَظْكَ احْفَظِ اللَّهَ تَجِدْهُ تُجَاهَكَ",
+  "source": "Jami at-Tirmidhi 2516",
+  "file": "tirmidhi_all.json"
+ },
+ {
+  "id": "n25",
+  "kind": "hadith",
+  "text": "وَالْكَلِمَةُ الطَّيِّبَةُ صَدَقَةٌ",
+  "source": "Sahih al-Bukhari 2989",
+  "file": "bukhari_all.json"
+ },
+ {
+  "id": "n26",
+  "kind": "hadith",
+  "text": "إِنَّ اللَّهَ جَمِيلٌ يُحِبُّ الْجَمَالَ",
+  "source": "Sahih Muslim 91",
+  "file": "muslim_all.json"
+ },
+ {
+  "id": "n27",
+  "kind": "hadith",
+  "text": "إِنَّ اللَّهَ رَفِيقٌ يُحِبُّ الرِّفْقَ",
+  "source": "Sahih Muslim 2593",
+  "file": "muslim_all.json"
+ },
+ {
+  "id": "n28",
+  "kind": "hadith",
+  "text": "احْرِصْ عَلَى مَا يَنْفَعُكَ وَاسْتَعِنْ بِاللَّهِ وَلاَ تَعْجِزْ",
+  "source": "Sahih Muslim 2664",
+  "file": "muslim_all.json"
+ },
+ {
+  "id": "n29",
+  "kind": "hadith",
+  "text": "يَسِّرُوا وَلاَ تُعَسِّرُوا، وَبَشِّرُوا وَلاَ تُنَفِّرُوا",
+  "source": "Sahih al-Bukhari 69",
+  "file": "bukhari_all.json"
+ },
+ {
+  "id": "n30",
+  "kind": "hadith",
+  "text": "اتَّقِ اللَّهَ حَيْثُمَا كُنْتَ",
+  "source": "Jami at-Tirmidhi 1987",
+  "file": "tirmidhi_all.json"
+ },
+ {
+  "id": "n31",
+  "kind": "hadith",
+  "text": "إِنَّ اللَّهَ كَتَبَ الإِحْسَانَ عَلَى كُلِّ شَىْءٍ",
+  "source": "Sahih Muslim 1955",
+  "file": "muslim_all.json"
+ },
+ {
+  "id": "n32",
+  "kind": "hadith",
+  "text": "كُنْ فِي الدُّنْيَا كَأَنَّكَ غَرِيبٌ، أَوْ عَابِرُ سَبِيلٍ",
+  "source": "Sahih al-Bukhari 6416",
+  "file": "bukhari_all.json"
+ },
+ {
+  "id": "n33",
+  "kind": "hadith",
+  "text": "مَنْ يُرِدِ اللَّهُ بِهِ خَيْرًا يُفَقِّهْهُ فِي الدِّينِ",
+  "source": "Sahih al-Bukhari 71",
+  "file": "bukhari_all.json"
+ },
+ {
+  "id": "n34",
+  "kind": "hadith",
+  "text": "مَا نَقَصَتْ صَدَقَةٌ مِنْ مَالٍ",
+  "source": "Sahih Muslim 2588",
+  "file": "muslim_all.json"
+ },
+ {
+  "id": "n35",
+  "kind": "hadith",
+  "text": "عَجَبًا لأَمْرِ الْمُؤْمِنِ إِنَّ أَمْرَهُ كُلَّهُ خَيْرٌ",
+  "source": "Sahih Muslim 2999",
+  "file": "muslim_all.json"
+ },
+ {
+  "id": "n36",
+  "kind": "hadith",
+  "text": "أَقْرَبُ مَا يَكُونُ الْعَبْدُ مِنْ رَبِّهِ وَهُوَ سَاجِدٌ فَأَكْثِرُوا الدُّعَاءَ",
+  "source": "Sahih Muslim 482",
+  "file": "muslim_all.json"
+ },
+ {
+  "id": "n37",
+  "kind": "hadith",
+  "text": "لاَ تَحْقِرَنَّ مِنَ الْمَعْرُوفِ شَيْئًا",
+  "source": "Sahih Muslim 2626",
+  "file": "muslim_all.json"
+ },
+ {
+  "id": "n38",
+  "kind": "saying",
+  "text": "لاَ يُسْتَطَاعُ الْعِلْمُ بِرَاحَةِ الْجِسْمِ",
+  "source": "Sahih Muslim 612",
+  "file": "muslim_all.json",
+  "by": "Yahya ibn Abi Kathir"
+ },
+ {
+  "id": "n39",
+  "kind": "saying",
+  "text": "حَاسِبُوا أَنْفُسَكُمْ قَبْلَ أَنْ تُحَاسَبُوا",
+  "source": "Jami at-Tirmidhi 2459",
+  "file": "tirmidhi_all.json",
+  "by": "Umar ibn al-Khattab"
+ },
+ {
+  "id": "n40",
+  "kind": "saying",
+  "text": "وَخُذْ مِنْ صِحَّتِكَ لِمَرَضِكَ، وَمِنْ حَيَاتِكَ لِمَوْتِكَ",
+  "source": "Sahih al-Bukhari 6416",
+  "file": "bukhari_all.json",
+  "by": "Abdullah ibn Umar"
+ },
+ {
+  "id": "hamd",
+  "kind": "dhikr",
+  "text": "الْحَمْدُ لِلَّهِ",
+  "source": "Common dhikr",
+  "file": null
+ },
+ {
+  "id": "knowledge",
+  "kind": "hadith",
+  "text": "مَنْ سَلَكَ طَرِيقًا يَلْتَمِسُ فِيهِ عِلْمًا سَهَّلَ اللَّهُ لَهُ بِهِ طَرِيقًا إِلَى الْجَنَّةِ",
+  "source": "Sahih Muslim 2699",
+  "file": "muslim_all.json"
+ },
+ {
+  "id": "days",
+  "kind": "saying",
+  "text": "ابن آدم إنما أنت أيام، كلما ذهب يوم ذهب بعضك",
+  "source": "Al-Hasan al-Basri, Hilyat al-Awliya 2/148",
+  "file": null
+ }
+]

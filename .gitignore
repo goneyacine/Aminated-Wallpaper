@@ -1,0 +1,26 @@
+# tools and downloads: see README
+/tools/
+/downloads/
+# working files
+/build/
+/build-next/
+/old-version/
+/out/
+__pycache__/
+/live/cache/
+/live/settings.ini
+rainy-desk-error.txt
+# raw renders, 900 MB: made again by scene/render_all.sh
+/live/data/raw/
+/live/data/raw_small/
+/live/data/pack_small/
+# the 3D model of the Compact PLC is not published
+/assets/models/plc/
+# Poly Haven files (CC0): fetched by assets/fetch_textures.py and assets/fetch_models.py
+/assets/textures/*_color.jpg
+/assets/textures/*_rough.jpg
+/assets/textures/*_normal.jpg
+/assets/models/*/
+!/assets/models/sketchfab/
+# fonts that Windows or their makers provide
+/assets/fonts/

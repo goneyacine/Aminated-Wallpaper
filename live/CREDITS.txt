@@ -1,0 +1,26 @@
+Rainy Desk - credits
+
+Quran text and pages: Mushaf al-Madinah, riwayat Warsh, King Fahd Complex for the Printing of the Holy Quran.
+The page images are only resized; nothing in the text is changed.
+
+Verses on the wall: cut from the same King Fahd Complex document. Verse numbers are those of Warsh.
+Hadith, dhikr and duas on the wall: Sahih al-Bukhari, Sahih Muslim, Jami at-Tirmidhi, Sunan Abi Dawud and
+Sunan Ibn Majah, taken letter by letter from the open collection github.com/fawazahmed0/hadith-api.
+The saying of al-Hasan al-Basri is from Hilyat al-Awliya 2/148.
+
+The Compact PLC on the desk is the owner's own design (enclosure v3), with its Innovat Electratech and USTHB logos.
+What the laptop shows is made up; the text is in data/terminal.txt and can be changed.
+
+Adhan: recorded by ejaz215, freesound.org/s/33937, license CC BY 3.0 (creativecommons.org/licenses/by/3.0).
+Changes: treble reduced and a light echo added so that it sounds far away. Every word is kept.
+
+Cars: "Generic passenger car pack" by Comrade1280, sketchfab.com, license CC BY 4.0 (creativecommons.org/licenses/by/4.0).
+Changes: recolored, simplified and painted over.
+
+Rain: recorded by ikayuka, freesound.org/s/273333, CC0 (public domain).
+Textures and other models: polyhaven.com, CC0 (public domain).
+Wind and thunder are made by the program's own scripts.
+
+Prayer times are worked out from the position of the sun for Alger (Fajr 18 degrees, Isha 17 degrees).
+They can differ from your mosque by a minute or two. To move one, add a line such as Asr=2 (minutes) under
+[RainyDesk] in the file settings.ini beside this one.
