@@ -6,7 +6,13 @@ A live desktop wallpaper for Windows, written in C++. A warm study desk in front
 
 ![Sunrise, windy noon, snow, storm, dusk and a snowy night](docs/pictures/day-and-weather.jpg)
 
-A 45-second video is in [docs/living-desk.mp4](docs/living-desk.mp4).
+A 45-second video of the desk is in [docs/living-desk.mp4](docs/living-desk.mp4).
+
+**Ten more worlds**, all with the mushaf on the table: an electronics lab, a balcony in Algiers, a Ramadan night, pixel art, a snowy cabin, a blueprint, the desert, a fire watchtower, Makkah and Madinah.
+
+![The ten other worlds](docs/pictures/ten-worlds.jpg)
+
+![Makkah from the hotel room, at Maghrib](docs/pictures/makkah.jpg)
 
 ## What it does
 
@@ -15,7 +21,9 @@ A 45-second video is in [docs/living-desk.mp4](docs/living-desk.mp4).
 - **A desk you can touch.** Drag the mug, pen, calculator, notes, prayer beads, glasses, notebook and tablet. Click the lamp or the candle. The robot arm follows your mouse, plants sway, and you can wipe the wet window. Nothing can be moved onto the mushaf.
 - **A laptop at work.** A terminal shows Claude Code writing firmware and shaders. All of it is made up, and the script is in `live/data/terminal.txt`.
 - **Mushaf and wall texts.** Two new mushaf pages every day (riwayat Warsh). One wall note changes every five minutes, the verses once a day.
-- **Prayer times for Algiers.** The mosque shines brighter at all five prayers. A soft adhan plays for all except Fajr.
+- **Prayer times** for 28 cities, Algiers first. The mosque shines brighter at all five prayers. A soft adhan plays for all except Fajr.
+- **Quran.** A radio in every world, a television with the live channels in Makkah and Madinah: 21 reciters, all surahs, in order or shuffled. Plays from the internet, only when you press play.
+- **More worlds.** The same desk as pixel art or as a living blueprint, and real places seen from a room: see [docs/design-3-ten-worlds.md](docs/design-3-ten-worlds.md).
 - **Behind your icons.** It pauses when a window covers the desktop. It can start with Windows and also works as a screensaver.
 
 It needs Windows 10 or 11, a graphics chip with Direct3D 11, and about 800 MB of memory. It was made and tested on a laptop with a Ryzen 5 3500U and Vega 8 graphics, at 1920x1080.
@@ -32,12 +40,12 @@ sh live/build.sh
 ./build/RainyDesk.exe --wallpaper
 ```
 
-Without `--wallpaper` it opens in a normal window. With it, use the icon in the tray: rain, adhan, volume, tidy the desk, start with Windows, screensaver, quit. More options for testing are listed at the top of `live/main.cpp`.
+Without `--wallpaper` it opens in a normal window. With it, click the icon in the tray: a panel opens with all worlds, time of day, weather, city and a sound button. "More" holds the rest: volume, tidy the desk, start with Windows, screensaver, quit. More options for testing are listed at the top of `live/main.cpp`.
 
 To check the logic (sun, weather, notes, desk):
 
 ```sh
-tools/llvm-mingw-*/bin/clang++.exe -std=c++20 -O1 -static -o build/live_tests.exe live/tests.cpp && ./build/live_tests.exe
+tools/llvm-mingw-*/bin/clang++.exe -std=c++20 -O1 -DUNICODE -D_WIN32_WINNT=0x0A00 -static -o build/live_tests.exe live/tests.cpp -lole32 -luuid -lgdi32 -luser32 -ladvapi32 -ldwmapi -ld2d1 -ldwrite -lwindowscodecs -loleaut32 -lmfplat -lmfuuid && ./build/live_tests.exe
 ```
 
 ## How it works
@@ -50,6 +58,7 @@ The C++ program rebuilds the picture from these layers, so the slowly moving cam
 |---|---|
 | `live/` | The program, its shaders and its data |
 | `scene/` | The Blender scene and the export of the light layers |
+| `scene/places/` | The other worlds: what is outside, true to scale where the place is real, and the rooms |
 | `text/` | Verses and notes, their sources, and the scripts that copy them letter by letter |
 | `assets/` | Scripts and generated pictures for the scene |
 | `tests/` | Checks for the layout, the texts and the brush pass |
@@ -63,6 +72,10 @@ Only needed if you change the room or the town. It takes about an hour on the la
 2. Run `assets/fetch_textures.py` and `assets/fetch_models.py` to get the Poly Haven files.
 3. Build the brush program from `tools-src/paint.cpp` as `build/paint.exe`.
 4. Run `scene/render_all.sh`, then `scene/export_loose.py` in Blender, then `python live/pack.py`.
+
+To render one of the other worlds: `sh scene/places/night.sh madinah`. It takes about 25 minutes and packs the result into `live/data/worlds/`. What a world is called, its weather and its numbers are in `live/worlds.json`.
+
+The things on the tables are in `scene/places/tabletop.py`. After a change there only the room has to be rendered again (`rooms.py`, about 6 minutes) and packed with `python live/pack_world.py madinah --room`.
 
 Some things are left out of this repository:
 

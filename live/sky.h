@@ -1,4 +1,4 @@
-// Where the sun stands over Alger, and what the light is like at that moment. No internet.
+// Where the sun stands over the chosen city, and what the light is like at that moment. No internet.
 #pragma once
 #include "prayer.h"
 
@@ -16,8 +16,8 @@ inline Sun sunAt(int year, int month, int day, double hourUtc) {
     const double g = std::fmod(357.529 + 0.98560028 * d, 360) * rad, q = std::fmod(280.459 + 0.98564736 * d, 360);
     const double l = (q + 1.915 * std::sin(g) + 0.020 * std::sin(2 * g)) * rad, e = (23.439 - 0.00000036 * d) * rad;
     const double dec = std::asin(std::sin(e) * std::sin(l)), ra = std::atan2(std::cos(e) * std::sin(l), std::cos(l));
-    const double turn = std::fmod((18.697374558 + 24.06570982441908 * d) * 15 + prayer::kLongitude, 360) * rad - ra;  // hour angle, west positive
-    const double lat = prayer::kLatitude * rad;
+    const double turn = std::fmod((18.697374558 + 24.06570982441908 * d) * 15 + prayer::here.lon, 360) * rad - ra;  // hour angle, west positive
+    const double lat = prayer::here.lat * rad;
     const double high = std::asin(std::sin(lat) * std::sin(dec) + std::cos(lat) * std::cos(dec) * std::cos(turn));
     return {high / rad, std::atan2(std::sin(turn), std::cos(turn) * std::sin(lat) - std::tan(dec) * std::cos(lat)) / rad};
 }
@@ -55,8 +55,8 @@ inline Light lightAt(int year, int month, int day, double hourUtc) {
         l.sky[i] += (rose[i] - l.sky[i]) * 0.45f * l.dusk;
     }
     // sunrise and sunset, found by the turn of the sun: from -half to +half around noon
-    const auto due = prayer::times(year, month, day);
-    const double noonAt = due[prayer::Dhuhr], half = due[prayer::Maghrib] - noonAt;
+    const auto [noonAt, sunset] = prayer::noonAndSunset(year, month, day);
+    const double half = sunset - noonAt;
     const float share = float(std::clamp((hourUtc - noonAt) / half * 0.5 + 0.5, 0.0, 1.0));
     int k = 0;
     while (k < kSuns - 2 && share >= kWhen[k + 1]) k++;
@@ -64,6 +64,23 @@ inline Light lightAt(int year, int month, int day, double hourUtc) {
     const float t = std::clamp((share - kWhen[k]) / (kWhen[k + 1] - kWhen[k]), 0.f, 1.f);
     l.side = kSide[k] + (kSide[k + 1] - kSide[k]) * t, l.high = std::min(h, kHigh[k] + (kHigh[k + 1] - kHigh[k]) * t);
     return l;
+}
+
+// The phase of the real moon: 0 new, 0.25 first quarter, 0.5 full. Good to half a day.
+inline float moonPhase(int year, int month, int day, double hourUtc) {
+    if (month <= 2) year--, month += 12;
+    const double century = std::floor(year / 100.0);
+    const double julian = std::floor(365.25 * (year + 4716)) + std::floor(30.6001 * (month + 1)) + day + 2 - century + std::floor(century / 4) - 1524.5 + hourUtc / 24;
+    const double turns = (julian - 2451550.26) / 29.530588853;  // since the new moon of 6 January 2000
+    return float(turns - std::floor(turns));
+}
+
+// The other worlds were lit from five positions of the sun, on a day in spring. The same as SHARES and suns() in scene/places/lights.py.
+constexpr float kShares[5] = {0.04f, 0.27f, 0.50f, 0.73f, 0.96f};
+inline std::array<float, 2> overPlace(float share, float latitude, float heading) {  // degrees to the right of the view, and degrees high
+    constexpr float pi = 3.14159265f;
+    const float h = (share - 0.5f) * pi, la = latitude * pi / 180, high = std::asin(std::cos(la) * std::cos(h)), south = std::atan2(std::sin(h), std::cos(h) * std::sin(la));
+    return {std::remainder(south * 180 / pi + 180 - heading, 360.f), high * 180 / pi};
 }
 
 }  // namespace sky

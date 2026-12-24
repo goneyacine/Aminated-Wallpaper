@@ -1,12 +1,20 @@
 // Checks everything that can be checked without a screen. Built and run by build.sh --test
 #include "desk.h"
+#include "choice.h"
+#include "crowd.h"
+#include "menu.h"
 #include "notes.h"
+#include "pcb.h"
+#include "player.h"
 #include "sky.h"
+#include "swarm.h"
 #include "weather.h"
 
 #include <cstdio>
+#include <map>
 #include <set>
 
+#undef near  // an old word of windows.h
 static int failed = 0, checked = 0;
 static void ok(bool good, const char* what, double a = 0, double b = 0) { checked++; if (!good) failed++, std::printf("FAIL %s (%g, %g)\n", what, a, b); }
 static bool near(double a, double b, double by) { return std::fabs(a - b) <= by; }
@@ -30,6 +38,17 @@ static void sun() {
         }
         ok(sky::lightAt(y, m, d, noon).day == 1 && sky::lightAt(y, m, d, noon).lamps == 0 && sky::lightAt(y, m, d, 0).day == 0 && sky::lightAt(y, m, d, 0).lamps == 1, "noon is day and midnight is night");
         ok(sky::lightAt(y, m, d, noon).from == 3 || sky::lightAt(y, m, d, noon).to == 3, "noon uses the middle sun");
+    }
+    // known full and new moons
+    for (auto [y, m, d, h, p] : {std::array<double, 5>{2026, 12, 24, 1.5, 0.5}, {2026, 8, 12, 17.6, 0}, {2026, 8, 28, 4.3, 0.5}, {2027, 1, 7, 20.4, 0}, {2027, 1, 22, 12.3, 0.5}, {2024, 4, 8, 18.3, 0}}) {
+        const double off = std::remainder(sky::moonPhase(int(y), int(m), int(d), h) - p, 1.0);
+        ok(std::fabs(off) < 0.025, "the moon has its real phase", d, off);
+    }
+    // the same suns as in Blender, or shadows and sky would not agree
+    const float makkah[5][2] = {{70.04f, 6.7f}, {89.9f, 44.29f}, {157.4f, 68.58f}, {-135.1f, 44.29f}, {-115.24f, 6.7f}}, algiers[5][2] = {{-10.67f, 5.76f}, {19.19f, 36.92f}, {75.0f, 53.21f}, {130.81f, 36.92f}, {160.67f, 5.76f}};
+    for (int i = 0; i < 5; i++) {
+        const auto a = sky::overPlace(sky::kShares[i], 21.42f, 22.6f), b = sky::overPlace(sky::kShares[i], 36.79f, 105);
+        ok(near(a[0], makkah[i][0], 0.05) && near(a[1], makkah[i][1], 0.05) && near(b[0], algiers[i][0], 0.05) && near(b[1], algiers[i][1], 0.05), "the suns of the places", i, a[0]);
     }
     ok(near(sky::sunAt(2026, 12, 24, 11.8).high, 29.8, 0.5), "winter noon height", sky::sunAt(2026, 12, 24, 11.8).high);
     ok(near(sky::sunAt(2027, 6, 21, 11.8).high, 76.7, 0.5), "summer noon height", sky::sunAt(2027, 6, 21, 11.8).high);
@@ -136,8 +155,251 @@ static void deskTest() {
       for (int n = 0; n < 400; n++) { const int i = int(r() * 4.99f); d.grab(i, d.things[size_t(i)].at); for (int f = 0; f < 12; f++) d.move({-1.3f + 2.8f * r(), -0.6f + 1.3f * r()}), d.step(1 / 30.f); d.drop(); for (int f = 0; f < 6; f++) d.step(1 / 30.f); ok(clear(d), "wild dragging never reaches the mushaf", n, i); for (const auto& t : d.things) ok(d.free(t, t.at) && std::isfinite(t.at.x), "everything stays on the desk", t.at.x, t.at.y); } }
 }
 
+struct Memory {  // settings that live only for the test
+    mutable std::map<std::wstring, std::string> all;
+    int get(const wchar_t* k, int n) const { return all.count(k) ? std::atoi(all[k].c_str()) : n; }
+    void set(const wchar_t* k, int v) const { all[k] = std::to_string(v); }
+    std::string word(const wchar_t* k, const char* n, bool write = false) const { if (write) all[k] = n; return all.count(k) ? all[k] : n; }
+};
+static SYSTEMTIME moment(int y, int m, int d, int h, int n) { return {WORD(y), WORD(m), 0, WORD(d), WORD(h), WORD(n), 0, 0}; }
+
+static void cityTest() {
+    std::set<std::string> names;
+    for (const prayer::City& c : prayer::kCities) {
+        prayer::here = c;
+        ok(names.insert(c.name).second, "no city twice");
+        for (auto [y, m, d] : {std::array{2026, 12, 24}, {2027, 3, 21}, {2027, 6, 21}, {2027, 9, 23}}) {
+            const auto t = prayer::times(y, m, d);
+            for (int i = 0; i < 5; i++) ok(t[size_t(i)] == t[size_t(i)] && t[size_t(i)] > -1 && t[size_t(i)] < 23 && (!i || t[size_t(i)] > t[size_t(i - 1)]), c.name, i, t[size_t(i)]);
+            ok(near(sky::sunAt(y, m, d, t[prayer::Fajr] - c.how.add[0] / 60).high, -c.how.fajr, 0.3), "Fajr has the angle of its country", sky::sunAt(y, m, d, t[prayer::Fajr]).high, c.how.fajr);
+            ok(near(sky::sunAt(y, m, d, t[prayer::Maghrib] - c.how.add[3] / 60).high, -0.833, 0.15), "Maghrib is sunset", sky::sunAt(y, m, d, t[prayer::Maghrib]).high);
+            if (c.how.after > 0) ok(near(t[prayer::Isha] - t[prayer::Maghrib], c.how.after / 60, 1e-6), "Isha follows by the clock");
+            const auto [noon, set] = prayer::noonAndSunset(y, m, d);
+            ok(sky::lightAt(y, m, d, noon).day == 1 && sky::lightAt(y, m, d, noon).from >= 2, "noon is day in every city", noon, set);
+            // on the wall of the city, noon is around noon
+            SYSTEMTIME u = moment(y, m, d, int(noon), int(noon * 60) % 60), l = Choice::local(u);
+            ok(l.wHour >= 11 && l.wHour <= 13, "its clock is right", l.wHour, l.wMinute);
+        }
+    }
+    prayer::here = prayer::kCities[0];
+    const auto a = Choice::next(moment(2026, 12, 24, 14, 25));
+    ok(a.first == prayer::Maghrib && a.second.wHour == 17 && std::abs(a.second.wMinute - 37) <= 1, "Maghrib in Alger", a.second.wHour, a.second.wMinute);
+    const auto b = Choice::next(moment(2026, 12, 24, 23, 30));
+    for (const prayer::City& c : prayer::kCities) {  // around the clock, in every city: the next prayer is always ahead, and less than half a day away
+        prayer::here = c;
+        for (int m = 0; m < 2880; m += 7) {
+            const SYSTEMTIME u = moment(2027, 6, 20 + m / 1440, m / 60 % 24, m % 60), l = Choice::local(u);
+            const auto n = Choice::next(u);
+            const int wait = ((n.second.wDay - l.wDay) * 1440 + (n.second.wHour - l.wHour) * 60 + n.second.wMinute - l.wMinute);
+            ok(wait >= 0 && wait < 720, c.name, m, wait);
+        }
+    }
+    prayer::here = prayer::kCities[0];
+    ok(b.first == prayer::Fajr && b.second.wDay == 25 && b.second.wHour == 6, "after Isha comes the Fajr of tomorrow", b.second.wDay, b.second.wHour);
+}
+
+static void choiceTest() {
+    prayer::here = prayer::kCities[0];
+    Choice c;
+    const SYSTEMTIME now = moment(2026, 12, 24, 14, 25);
+    ok(c.shown(now).wHour == 14 && c.shown(now).wMinute == 25, "automatic time is the real time");
+    for (int m = 0; m < 1440; m += 5) {
+        c.minutes = m;
+        const SYSTEMTIME l = Choice::local(c.shown(now));
+        ok(l.wHour * 60 + l.wMinute == m, "the hour set by hand is the hour on the city's clock", m, l.wHour * 60 + l.wMinute);
+    }
+    // saved and read again
+    Memory s;
+    c.world = "makkah", c.city = 19, c.minutes = 620, c.sky = Choice::Manual, c.kind = weather::Snow, c.sound = false, c.save(s);
+    Choice d;
+    d.load(s);
+    ok(d.world == "makkah" && d.city == 19 && d.minutes == 620 && d.sky == Choice::Manual && d.kind == weather::Snow && !d.sound, "the choice survives a restart");
+    ok(std::string(prayer::here.name) == "Makkah", "and the city is in use again");
+    s.all[L"time"] = "99999", s.all[L"kind"] = "77", s.all[L"sky"] = "-4", s.all[L"city"] = "Atlantis";
+    Choice e;
+    e.load(s);
+    ok(e.minutes == 1439 && e.kind == weather::AllKinds - 1 && e.sky == 0 && e.city == 0, "nonsense in the file does no harm", e.minutes, e.kind);
+    // weather by hand arrives softly
+    prayer::here = prayer::kCities[0];
+    const std::vector<weather::Kind> kinds{weather::Calm, weather::Dust, weather::Rain}, order{weather::Calm, weather::Dust, weather::Calm, weather::Rain};
+    Choice w;
+    w.sky = Choice::Manual, w.kind = weather::Calm;
+    Weather last = w.weatherNow(0, 0.03f, kinds, {});
+    w.kind = weather::Storm;
+    for (int i = 0; i < 900; i++) { const Weather n = w.weatherNow(i / 30.0, 1 / 30.f, kinds, {}); ok(std::fabs(n.rain - last.rain) < 0.03f && std::fabs(n.storm - last.storm) < 0.03f, "no jump after a click", i); last = n; }
+    ok(last.storm > 0.98f && last.rain > 1.1f, "and then the storm is there", last.storm, last.rain);
+    std::set<int> seen;
+    int before = -1;
+    for (int i = 0; i < 4000; i++) { const int k = weather::surprise(1.7e9 + i * 900.0, kinds); ok(k != before && std::find(kinds.begin(), kinds.end(), k) != kinds.end(), "a surprise is always something new that this world knows", i, k); before = k, seen.insert(k); }
+    ok(seen.size() == kinds.size(), "everything comes at some time");
+    Weather was = weather::at(1.7e9, order);
+    for (int i = 0; i < 86400; i += 5) { const Weather n = weather::at(1.7e9 + i, order); ok(std::fabs(n.dust - was.dust) < 0.03f && std::fabs(n.rain - was.rain) < 0.03f, "another world's weather never jumps", i); was = n; }
+}
+
+static void swarmTest() {
+    auto awake = [](int kind, weather::Kind w, float day, float night = 0) { Swarm s; s.kind = kind, s.night = night; return s.awake(weather::kLooks[w], day); };
+    ok(awake(Swarm::Fireflies, weather::Calm, 0) > 0.95f, "fireflies love a quiet night");
+    for (weather::Kind w : {weather::Rain, weather::Storm, weather::Snow, weather::Dust, weather::Blizzard}) ok(awake(Swarm::Fireflies, w, 0) == 0 && awake(Swarm::Moths, w, 0) <= 1, "and hide from this", w);
+    ok(awake(Swarm::Fireflies, weather::Calm, 1) == 0 && awake(Swarm::Moths, weather::Calm, 1) == 0, "nobody glows by day");
+    ok(awake(Swarm::Birds, weather::Calm, 1) == 1 && awake(Swarm::Birds, weather::Calm, 0) == 0 && awake(Swarm::Birds, weather::Calm, 0, 0.7f) > 0.6f, "birds sleep, except over a lit mosque");
+    ok(awake(Swarm::Birds, weather::Storm, 1) < 0.3f, "in a storm most birds stay down", awake(Swarm::Birds, weather::Storm, 1));
+    ok(awake(Swarm::Petals, weather::Wind, 1) > awake(Swarm::Petals, weather::Calm, 1), "wind brings petals");
+    for (int k = 0; k < Swarm::Kinds; k++) for (int w = 0; w < weather::AllKinds; w++) for (float d : {0.f, 0.3f, 1.f}) { const float a = awake(k, weather::Kind(w), d, 0.5f); ok(a >= 0 && a <= 1.001f, "a sensible share", k, a); }
+}
+
+static void crowdTest() {
+    using namespace crowd;
+    auto sinceAt = [](float hour) { std::array<float, 5> s{}; const float due[5] = {5.6f, 12.35f, 15.4f, 17.75f, 19.25f}; for (int i = 0; i < 5; i++) s[size_t(i)] = std::remainder(hour - due[i], 24.f) * 60; return s; };
+    // over a whole day
+    float last = at(sinceAt(0), 0, false, false, 0).fill;
+    int praying = 0;
+    for (int m = 0; m < 1440; m++) {
+        const float h = float(m) / 60;
+        const State s = at(sinceAt(h), h, false, false, 0);
+        ok(s.fill > 0.2f && s.fill <= 1 && std::fabs(s.fill - last) < 0.05f, "the crowd swells and thins slowly", h, s.fill), last = s.fill;
+        if (s.praying >= 0) praying++, ok(s.rows, "whoever prays stands in a row", h);
+    }
+    ok(praying >= 48 && praying <= 52, "five prayers, fifty minutes in all", praying);
+    ok(at(sinceAt(17.95f), 17.95f, false, false, 0).fill > 0.97f && at(sinceAt(10.5f), 10.5f, false, false, 0).fill < 0.45f, "full at Maghrib, quiet in the late morning");
+    ok(at(sinceAt(12.65f), 12.65f, true, false, 0).fill > at(sinceAt(12.65f), 12.65f, false, false, 0).fill + 0.1f, "more people on Friday");
+    for (int p = 0; p < 5; p++) {
+        float low = 1, before = pose(p, 0);
+        int bows = 0, downs = 0;
+        for (float t = 0; t < kLong[p] * 60; t += 0.1f) { const float v = pose(p, t); ok(v >= 0.29f && v <= 1.001f && std::fabs(v - before) < 0.09f, "one moves calmly from standing to prostrating", t, v); if (before > 0.65f && v <= 0.65f && v > 0.5f) bows++; if (before > 0.36f && v <= 0.36f) downs++; low = std::min(low, v), before = v; }
+        ok(downs == 2 * kParts[p], "two prostrations in every rak'ah", p, downs);
+        ok(low < 0.32f && bows >= kParts[p], "and a bow before them", low, bows);
+    }
+    // nobody walks through the Kaaba, the Hijr or the walls, and nobody jumps
+    auto follow = [](Crowd& c, auto closed, float from, float hours, float fastest, const char* where) {
+        auto s = [&](float h) { std::array<float, 5> v{}; const float due[5] = {5.6f, 12.35f, 15.4f, 17.75f, 19.25f}; for (int i = 0; i < 5; i++) v[size_t(i)] = std::remainder(h - due[i], 24.f) * 60; return crowd::at(v, h, false, false, 0); };
+        c.step(0, s(from), 0);
+        std::vector<Person> was = c.out;
+        float most = 0, rowsAt = -1;
+        size_t top = 0, low = 99999;
+        for (int i = 0; i < int(hours * 3600 / 0.2f); i++) {
+            const float h = from + float(i) * 0.2f / 3600;
+            const State now = s(h);
+            c.step(0.2f, now, 0.3f);
+            top = std::max(top, c.out.size()), low = std::min(low, c.out.size());
+            if (i % 50) continue;
+            size_t inWall = 0, standing = 0;
+            for (const Person& p : c.out) { if (p.z < 1 && p.seen > 0.05f && closed(p.x, p.y)) inWall++; if (p.phase == 0 && p.tall > 0.65f) standing++; }
+            ok(inWall == 0, where, h, double(inWall));
+            if (now.praying > 60 && rowsAt < 0) rowsAt = float(standing) / float(std::max<size_t>(1, c.out.size()));
+        }
+        // the same people from one moment to the next
+        c.step(0.03f, s(from + hours), 0), was = c.out, c.step(0.03f, s(from + hours), 0);
+        for (size_t i = 0; i < std::min(was.size(), c.out.size()); i++) if (was[i].look == c.out[i].look) most = std::max(most, std::hypot(was[i].x - c.out[i].x, was[i].y - c.out[i].y));
+        ok(most < fastest * 0.03f * 3, "nobody jumps", most);
+        std::printf("%s: %zu to %zu people, %.0f%% in rows during the prayer\n", where, low, top, rowsAt * 100);
+        ok(rowsAt > 0.6f, "the rows are formed when the prayer begins", rowsAt);
+    };
+    Haram makkah;
+    follow(makkah, [](float x, float y) { const float dx = x - Haram::kX, dy = y - Haram::kY, p = dx * 0.847f + dy * 0.532f, q = -dx * 0.532f + dy * 0.847f, hx = x + 4.2f, hy = y - 9.6f; return (std::fabs(p) < 5.6f && std::fabs(q) < 6.4f) || hx * hx + hy * hy < 6.4f * 6.4f; }, 17.45f, 1.0f, 1.6f, "Makkah, nobody in a wall");
+    Nabawi madinah;
+    follow(madinah, [](float x, float y) { return (x > -49 && x < 46 && y > -52.5f) || y > 7; }, 17.45f, 1.0f, 1.6f, "Madinah, nobody in a wall");
+}
+
+static void menuTest() {
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    prayer::here = prayer::kCities[0];
+    Choice c;
+    Menu m(c);
+    m.worlds = {{"desk", L"Rainy Desk", {weather::Calm, weather::Rain, weather::Snow}, {L"Clear", L"Rain", L"Snow"}, {}, {}, {}}, {"makkah", L"Makkah", {weather::Calm, weather::Dust}, {L"Clear", L"Dust"}, {weather::Calm}, {}, {}}};
+    std::vector<int> told;
+    m.changed = [&](Menu::What w) { told.push_back(w); };
+    auto has = [&](const wchar_t* t) { for (const auto& l : m.labels()) if (l == t) return true; return false; };
+    ok(has(L"Rainy Desk") && has(L"Makkah") && has(L"Alger") && has(L"Sound is on") && has(L"More"), "everything is on the panel");
+    ok(!has(L"Hour") && !has(L"Snow"), "hour and kinds only appear when set by hand");
+    float tall = m.tall();
+    ok(m.press(L"Sound is on") && !c.sound && has(L"Sound is off") && m.press(L"Sound is off") && c.sound, "the small sound button");
+    c.sky = Choice::Manual, c.kind = weather::Snow;
+    ok(has(L"Snow") && m.press(L"Rain") && c.kind == weather::Rain, "weather by hand");
+    ok(m.press(L"Makkah") && c.world == "makkah" && c.kind == weather::Calm && has(L"Dust") && !has(L"Rain"), "another world brings its own weather", c.kind);
+    ok(m.press(L"Random") && c.sky == Choice::Random && !has(L"Dust"), "random weather");
+    told.clear(), m.press(L"Makkah");
+    ok(told.empty(), "choosing the same world again does nothing");
+    c.minutes = 300, m.slide(0.5f);
+    ok(has(L"Hour") && c.minutes == 720, "the slider", c.minutes);
+    m.slide(1), ok(c.minutes == 1435, "ends before midnight", c.minutes), m.slide(0), ok(c.minutes == 0, "and starts at midnight", c.minutes);
+    m.setCity(20), ok(std::string(prayer::here.name) == "Madinah" && has(L"Madinah"), "the city");
+    while (m.worlds.size() < 11) m.worlds.push_back(m.worlds[1]), m.worlds.back().id += std::to_string(m.worlds.size());
+    ok(m.tall() > tall && m.tall() < 640, "eleven worlds still fit on a small screen", m.tall());
+    prayer::here = prayer::kCities[0];
+}
+
+static void recitation() {
+    // the order of the surahs
+    Order o(5);
+    ok(o.step(1, 1) == 2 && o.step(114, 1) == 1 && o.step(1, -1) == 114 && o.ended(18) == 19, "surahs follow each other");
+    o.after = Order::Repeat, ok(o.ended(18) == 18 && o.step(18, 1) == 19, "repeat stays, but the button goes on");
+    o.after = Order::Shuffle;
+    int now = o.step(o.step(50, 1), -1);
+    ok(now == 50, "back returns to the surah before", now, 50);
+    for (int round = 0; round < 20; round++) {
+        Order p(unsigned(100 + round));
+        p.after = Order::Shuffle;
+        std::set<int> seen;
+        int s = 1 + round * 5;
+        for (int i = 0; i < 2000 && seen.size() < 114; i++) { const int n = p.ended(s); ok(n >= 1 && n <= 114 && n != s, "a shuffled surah is another one", n, s); seen.insert(s = n); }
+        ok(seen.size() == 114, "shuffle reaches every surah", double(seen.size()), 114);
+    }
+    // names and addresses
+    std::set<std::wstring> names;
+    for (const SurahName& n : kSurahs) ok(n.latin[0] && n.arabic[0] >= 0x600 && n.arabic[0] < 0x700, "every surah has both names"), names.insert(n.arabic);
+    ok(names.size() == 114, "no surah name twice", double(names.size()), 114);
+    ok(!lstrcmpW(kSurahs[17].latin, L"Al-Kahf") && !lstrcmpW(kSurahs[35].latin, L"Ya-Sin") && !lstrcmpW(kSurahs[113].latin, L"An-Nas"), "the numbers fit the names");
+    ok(addressOf(kFirstReciter, 18) == L"https://cdn.mp3quran.net/audio/mahmoud-husary/r3/018.mp3" && addressOf(kFirstReciter, 114).ends_with(L"/114.mp3"), "the address of a surah");
+    std::set<std::wstring> all;
+    for (int i = 0; i < kSourceCount; i++) { ok(addressOf(i, 1).starts_with(L"https://"), "every source is encrypted on its way"), all.insert(addressOf(i, 1)); ok((kSources[i].kind == Source::Reciter) == (i >= kFirstReciter), "live channels first"); }
+    ok(int(all.size()) == kSourceCount, "no source twice");
+    // the player without a line to the internet: only its choices
+    Recital r;
+    ok(r.state() == Recital::Off && !r.on() && r.surah() == 1, "silent until somebody presses play");
+    r.choose(7, 36), ok(r.source() == 7 && r.surah() == 36 && !r.on() && r.changed, "choosing does not start it");
+    r.choose(99, 500), ok(r.source() == kSourceCount - 1 && r.surah() == 114, "nonsense in the settings is held back");
+    r.choose(5, 114), r.turn(1), ok(r.surah() == 1, "after the last comes the first");
+    r.choose(0, 1), r.turn(-1), ok(r.source() == kStreams - 1, "on a live channel the buttons change the channel", r.source(), kStreams - 1);
+    r.volume = 0.95f, r.louder(1), ok(std::fabs(r.volume - 1) < 1e-4f, "volume ends at 100"), r.volume = 0.1f, r.louder(-1), r.louder(-1), ok(r.volume == 0, "and at 0");
+    for (int i = 0; i < 5; i++) ok(PlayerCard::onBar((14 + 88 * float(i) + 39) / PlayerCard::kBarW, true) == i, "keys on the laptop", i);
+    ok(PlayerCard::onBar(0.2f, false) == -1 && PlayerCard::onBar(0.9f, false) == PlayerCard::Play && PlayerCard::onBar(0.8f, true) == -1, "asleep there is only play");
+    // the panel
+    Choice c;
+    Menu m(c);
+    m.worlds = {{"desk", L"Rainy Desk", {weather::Calm, weather::Rain}, {L"Clear", L"Rain"}}};
+    const float before = m.tall();
+    m.quran = &r, r.choose(kFirstReciter, 18);
+    int told = 0;
+    m.changed = [&](Menu::What w) { told += w == Menu::Quran; };
+    ok(m.tall() > before + 90, "the panel grows by one section");
+    ok(m.press(L"Shuffle") && r.order.after == Order::Shuffle && m.press(L"In order") && r.order.after == Order::Next, "order by a click");
+    ok(m.press(L"Next") && r.surah() == 19 && m.press(L"Previous") && r.surah() == 18 && told == 4, "next and previous in the panel", r.surah(), told);
+    r.choose(0, 18);
+    const auto l = m.labels();
+    ok(std::find(l.begin(), l.end(), L"Shuffle") == l.end() && std::find(l.begin(), l.end(), L"Makkah live") != l.end(), "a live channel has no order");
+    // the cards on the tables of the worlds
+    std::set<int> texts;
+    for (double t = 1e9; t < 1e9 + 300 * 80; t += 60) {
+        const auto a = notes::card(t, 0, 28, 5), b = notes::card(t, 1, 16, 5), a2 = notes::card(t + 60, 0, 28, 5), b2 = notes::card(t + 60, 1, 16, 5);
+        ok(!(a.now != a2.now && b.now != b2.now), "one card after the other"), texts.insert(a.now);
+        if (a.now != a2.now) ok(a2.before == a.now, "a card fades from what was there");
+    }
+    ok(texts.size() == 28, "every text comes", double(texts.size()), 28);
+    // the board in the lab
+    pcb::Screen s;
+    ok(s.board.clean(), "no track touches another net");
+    ok(s.board.nets.size() >= 50, "enough to do", double(s.board.nets.size()), 50);
+    size_t most = 0;
+    bool again = false;
+    for (int i = 0; i < 60; i++) { s.skip(12); if (s.finished() < most) again = true; most = std::max(most, s.finished()); }
+    ok(most == s.board.nets.size() && again, "the board gets finished and begun again", double(most), double(s.board.nets.size()));
+    std::printf("player and board: %d sources, board with %zu nets\n", kSourceCount, s.board.nets.size());
+}
+
 int main() {
+    cityTest(), choiceTest(), swarmTest(), crowdTest(), menuTest();
     sun(), weatherTest(), notesTest(), deskTest();
+    recitation();
     std::printf("%d checks, %d failed\n", checked, failed);
     return failed ? 1 : 0;
 }

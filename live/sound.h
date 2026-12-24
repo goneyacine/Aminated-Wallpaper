@@ -20,6 +20,8 @@ class Sound {
 public:
     float volume = 0.6f;
     bool rainOn = true, adhanOn = true;
+    float softer = 1;    // below 1 while the Quran is recited: rain and wind step back
+    bool allOn = true;  // the small button in the panel: everything, the adhan too
 
     explicit Sound(const std::filesystem::path& folder) {
         // Without a sound device the room simply stays silent.
@@ -35,7 +37,9 @@ public:
     // Called every frame. `seen` is false while a window covers the desktop: the rain fades away, the adhan stays.
     void update(float dt, float rain, float wind, bool seen) {
         if (!engine_) return;
-        const float duck = praying() ? 0.35f : 1;  // the rain steps back for the adhan
+        const float volume = allOn ? this->volume : 0;
+        soft_ += (softer - soft_) * std::min(1.f, dt * 1.5f);
+        const float duck = (praying() ? 0.35f : 1) * soft_;  // the rain steps back for the adhan
         glide(rain_, (rainOn && seen ? 0.62f * rain + 0.02f : 0) * volume * duck, dt, 1.2f);
         glide(wind_, (rainOn && seen ? 0.13f * std::min(2.6f, wind * wind * 0.65f) : 0) * volume * duck, dt, 1.2f);
         glide(adhan_, adhanOn ? 0.42f * volume : 0, dt, 0.8f);
@@ -43,7 +47,7 @@ public:
         if (wait_ > 0 && (wait_ -= dt) <= 0 && rainOn && seen) play(thunder_[next_ % 3]), next_++;
     }
     void thunder(float seconds) { if (wait_ <= 0) wait_ = seconds; }
-    void adhan() { if (adhanOn) play(adhan_); }
+    void adhan() { if (adhanOn && allOn) play(adhan_); }
     bool praying() const {
         if (!adhan_.voice) return false;
         XAUDIO2_VOICE_STATE s;
@@ -86,7 +90,7 @@ private:
     IXAudio2MasteringVoice* master_ = nullptr;
     Clip rain_, wind_, adhan_, thunder_[3];
     static constexpr float kWhisper = 0.001f;
-    float wait_ = 0;
+    float wait_ = 0, soft_ = 1;
     UINT32 channels_ = 0;
     int next_ = 0;
 

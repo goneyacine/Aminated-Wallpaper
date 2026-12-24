@@ -11,6 +11,7 @@ WANT = {  # texture: resolution
     "leather_red_03": "1k", "brown_leather": "1k", "book_pattern": "1k",
     "red_brick": "2k", "red_brick_03": "2k", "castle_brick_02_red": "2k", "large_red_bricks": "1k", "roof_slates_03": "1k", "grey_roof_01": "1k",
     "asphalt_02": "2k", "forest_leaves_02": "2k", "black_walnut_veneer_01": "2k", "patterned_cobblestone": "1k",
+    "marble_01": "2k", "marble_tiles": "2k", "marble_mosaic_tiles": "1k", "granite_tile": "1k", "granite_tile_03": "1k", 
 }
 MAPS = {"Diffuse": "color", "Rough": "rough", "nor_gl": "normal"}
 

@@ -30,7 +30,9 @@ static std::string read(const fs::path& file) {
 }
 
 void Gpu::start(HWND window, int w, int h, const fs::path& shaderFile) {
-    width = w, height = h, shaderFile_ = shaderFile, source_ = read(shaderFile);
+    width = w, height = h, shaderFile_ = shaderFile, source_ = read(shaderFile) + "\n#line 1 \"place.hlsl\"\n" + read(shaderFile.parent_path() / "place.hlsl");
+    std::error_code none;
+    changed_ = max(fs::last_write_time(shaderFile, none), fs::last_write_time(shaderFile.parent_path() / "place.hlsl", none));
     const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_0};
     if (window) {
         DXGI_SWAP_CHAIN_DESC d{};
@@ -68,21 +70,23 @@ void Gpu::start(HWND window, int w, int h, const fs::path& shaderFile) {
     depthRead = depth(true, false, D3D11_COMPARISON_LESS_EQUAL), depthAlways = depth(true, true, D3D11_COMPARISON_ALWAYS);
     D3D11_RASTERIZER_DESC r{};
     r.FillMode = D3D11_FILL_SOLID, r.CullMode = D3D11_CULL_NONE, r.DepthClipEnable = TRUE, r.ScissorEnable = TRUE;
-    Com<ID3D11RasterizerState> raster;
-    check(device->CreateRasterizerState(&r, &raster), "raster state");
-    ctx->RSSetState(raster.Get());
-    ID3D11SamplerState* samplers[4];
-    Com<ID3D11SamplerState> keep[4];
+    check(device->CreateRasterizerState(&r, &raster_), "raster state");
     for (int i = 0; i < 4; i++) {
         D3D11_SAMPLER_DESC s{};
         s.Filter = i == 1 ? D3D11_FILTER_MIN_MAG_MIP_POINT : i == 3 ? D3D11_FILTER_ANISOTROPIC : D3D11_FILTER_MIN_MAG_MIP_LINEAR;
         s.MaxAnisotropy = 12;
         s.AddressU = s.AddressV = s.AddressW = i == 2 ? D3D11_TEXTURE_ADDRESS_WRAP : D3D11_TEXTURE_ADDRESS_CLAMP;
         s.MaxLOD = D3D11_FLOAT32_MAX, s.ComparisonFunc = D3D11_COMPARISON_NEVER;
-        check(device->CreateSamplerState(&s, &keep[i]), "sampler");
-        samplers[i] = keep[i].Get();
+        check(device->CreateSamplerState(&s, &samplers_[i]), "sampler");
     }
-    ctx->PSSetSamplers(0, 4, samplers), ctx->VSSetSamplers(0, 4, samplers);
+    again();
+}
+
+void Gpu::again() {
+    ctx->RSSetState(raster_.Get());
+    ID3D11SamplerState* s[4];
+    for (int i = 0; i < 4; i++) s[i] = samplers_[i].Get();
+    ctx->PSSetSamplers(0, 4, s), ctx->VSSetSamplers(0, 4, s);
     ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 }
 
@@ -91,7 +95,7 @@ Shaders Gpu::shaders(const char* vs, const char* ps) {
     auto build = [&](const char* name, const char* model) {
         const fs::path cache = shaderFile_.parent_path() / "cache" / (std::string(name) + ".cso");
         std::error_code e;
-        if (fs::exists(cache, e) && fs::last_write_time(cache, e) > fs::last_write_time(shaderFile_, e)) return read(cache);
+        if (fs::exists(cache, e) && fs::last_write_time(cache, e) > changed_) return read(cache);
         Com<ID3DBlob> code, errors;
         if (FAILED(D3DCompile(source_.data(), source_.size(), "shaders.hlsl", nullptr, nullptr, name, model, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors)))
             fail(std::string("shader ") + name + ":\n" + (errors ? static_cast<const char*>(errors->GetBufferPointer()) : ""));
@@ -285,4 +289,21 @@ void Gpu::save(ID3D11Texture2D* texture, const fs::path& file) {
     BITMAPINFOHEADER i{40, w, h, 1, 24, BI_RGB, DWORD(px.size()), 0, 0, 0, 0};
     std::ofstream out(file, std::ios::binary);
     out.write(reinterpret_cast<char*>(&f), 14).write(reinterpret_cast<char*>(&i), 40).write(reinterpret_cast<char*>(px.data()), std::streamsize(px.size()));
+}
+
+// Multiplies the finished picture, for soft changes from one world to the next.
+void Gpu::dim(ID3D11RenderTargetView* to, int w, int h, float level) {
+    if (level > 0.999f) return;
+    if (!dim_) {
+        D3D11_BLEND_DESC d{};
+        auto& t = d.RenderTarget[0];
+        t.BlendEnable = TRUE, t.SrcBlend = D3D11_BLEND_ZERO, t.DestBlend = D3D11_BLEND_BLEND_FACTOR, t.BlendOp = D3D11_BLEND_OP_ADD, t.SrcBlendAlpha = D3D11_BLEND_ZERO, t.DestBlendAlpha = D3D11_BLEND_ONE, t.BlendOpAlpha = D3D11_BLEND_OP_ADD, t.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+        check(device->CreateBlendState(&d, &dim_), "dimming"), dark_ = shaders("VSFull", "PSDark");
+    }
+    const float f[4] = {level, level, level, 1};
+    const D3D11_VIEWPORT v{0, 0, float(w), float(h), 0, 1};
+    const D3D11_RECT all{0, 0, w, h};
+    ctx->OMSetRenderTargets(1, &to, nullptr), ctx->RSSetViewports(1, &v), ctx->RSSetScissorRects(1, &all);
+    use(dark_, nullptr, depthOff.Get()), ctx->OMSetBlendState(dim_.Get(), f, ~0u);
+    ctx->Draw(3, 0);
 }

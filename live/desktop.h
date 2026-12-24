@@ -68,6 +68,15 @@ struct Settings {
     std::wstring file;
     explicit Settings(const std::filesystem::path& p) : file(p.wstring()) {}
     int get(const wchar_t* key, int normal) const { return GetPrivateProfileIntW(L"RainyDesk", key, normal, file.c_str()); }
+    std::string word(const wchar_t* key, const char* normal, bool write = false) const {  // short plain words
+        const std::wstring w(normal, normal + strlen(normal));
+        if (write) return WritePrivateProfileStringW(L"RainyDesk", key, w.c_str(), file.c_str()), normal;
+        wchar_t v[64]{};
+        GetPrivateProfileStringW(L"RainyDesk", key, w.c_str(), v, 64, file.c_str());
+        std::string out;
+        for (const wchar_t* c = v; *c; c++) out += char(*c < 128 ? *c : '?');
+        return out;
+    }
     void set(const wchar_t* key, int v) const { WritePrivateProfileStringW(L"RainyDesk", key, std::to_wstring(v).c_str(), file.c_str()); }
 };
 

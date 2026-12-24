@@ -15,7 +15,7 @@
 class Touch {
 public:
     static constexpr int kW = 240, kH = 135;           // the screen in coarse cells
-    enum { Nothing = 0, Window = 200, Lamp = 201, Candle = 202 };  // 1 and up: a loose thing
+    enum { Nothing = 0, Window = 200, Lamp = 201, Candle = 202, Player = 210 };  // 1 and up: a loose thing
     struct Event { enum Kind { Down, Up } kind; float x, y; int what; };
 
     std::atomic<int> played{0}, real{0}, slowest{0};  // for tests: mouse events from a program and from a hand, and the longest delay in microseconds

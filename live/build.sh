@@ -9,5 +9,5 @@ $T/clang++.exe $FLAGS -c -o "$OUT/main.o" main.cpp & A=$!
 $T/clang++.exe $FLAGS -c -o "$OUT/gpu.o" gpu.cpp & B=$!
 wait $A || { wait $B; exit 1; }
 wait $B || exit 1
-$T/clang++.exe -static -municode -mwindows -o "$OUT/$NAME.exe" "$OUT/main.o" "$OUT/gpu.o" "$OUT/app.res" -ld3d11 -ldxgi -ld3dcompiler -lole32 -loleaut32 -loleacc -lwindowscodecs -luuid -lgdi32 -luser32 -lshell32 -ldwmapi -ladvapi32 -lxaudio2_9 || exit 1
+$T/clang++.exe -static -municode -mwindows -o "$OUT/$NAME.exe" "$OUT/main.o" "$OUT/gpu.o" "$OUT/app.res" -ld3d11 -ldxgi -ld3dcompiler -lole32 -loleaut32 -loleacc -lwindowscodecs -luuid -lgdi32 -luser32 -lshell32 -ldwmapi -ladvapi32 -lxaudio2_9 -ld2d1 -ldwrite -lmfplat -lmfuuid || exit 1
 cp "$OUT/$NAME.exe" "$OUT/$NAME.scr"

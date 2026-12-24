@@ -8,6 +8,7 @@ import layout as L
 from shapes import add, ball, box, lathe, path, tube, with_uv_around
 
 TOP = L.DESK["top"]
+PROBES_ASIDE = 0.0  # how far the test probes are moved to the right
 
 
 def item(name):
@@ -126,9 +127,9 @@ def engineering():
         lathe("meter_jack", mm(u, -0.049, 0.0305), [(0.0052, 0), (0.0052, 0.0014), (0.0030, 0.0014), (0.0030, 0.0004), (0.001, 0.0004)], mat, 18)
     for u, mat, end in ((0.0, "plastic_dark", (0.690, -0.215)), (0.018, "wire_red", (0.700, -0.238))):
         tube("meter_plug", mm(u, -0.049, 0.031), mm(u, -0.049, 0.052), 0.0042, mat)
-        s, e = mm(u, -0.049, 0.052), Vector((*end, TOP + 0.004))
+        s, e = mm(u, -0.049, 0.052), Vector((end[0] + PROBES_ASIDE, end[1], TOP + 0.004))
         path("meter_lead", [s, s + Vector((0.004, -0.010, 0.012)), s + Vector((0.030, -0.035, -0.020)), Vector((1.02, -0.215 - u, TOP + 0.003)), Vector((0.985, -0.335, TOP + 0.003)), Vector((0.86, -0.345 - u, TOP + 0.003)), Vector((0.74, -0.330 + u, TOP + 0.003)), e], 0.0014, mat)
-        p = (Vector((0.62, end[1] + 0.03, TOP + 0.005)) - e).normalized()
+        p = (Vector((0.62 + PROBES_ASIDE, end[1] + 0.03, TOP + 0.005)) - e).normalized()
         tube("meter_probe", e, e + p * 0.050, 0.0040, mat, 0.0032)
         tube("meter_tip", e + p * 0.050, e + p * 0.066, 0.0010, "steel", 0.0003)
 

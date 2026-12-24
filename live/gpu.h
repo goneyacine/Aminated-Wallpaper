@@ -53,9 +53,16 @@ public:
     void into(const Target& t, ID3D11DepthStencilView* depth = nullptr);
     void views(int slot, std::initializer_list<ID3D11ShaderResourceView*> list, bool vertex = false);
     void film(ID3D11Texture2D* texture, std::FILE* to);  // one raw RGBA frame, for making a video
+    void again();                                                       // sets the basic state once more, after everything was let go
+    void dim(ID3D11RenderTargetView* to, int w, int h, float level);
     void save(ID3D11Texture2D* texture, const std::filesystem::path& file);  // BMP, for checking the result
 
 private:
     std::string source_;
     std::filesystem::path shaderFile_;
+    std::filesystem::file_time_type changed_{};
+    Com<ID3D11RasterizerState> raster_;
+    Com<ID3D11SamplerState> samplers_[4];
+    Com<ID3D11BlendState> dim_;
+    Shaders dark_;
 };

@@ -19,18 +19,8 @@ All from Poly Haven, license CC0 (public domain).
 - forest_leaves_02 (2k): https://polyhaven.com/a/forest_leaves_02
 - black_walnut_veneer_01 (2k): https://polyhaven.com/a/black_walnut_veneer_01
 - patterned_cobblestone (1k): https://polyhaven.com/a/patterned_cobblestone
-
-# Model sources
-
-From Poly Haven, license CC0 (public domain).
-
-- fire_hydrant: https://polyhaven.com/a/fire_hydrant
-- street_lamp_01: https://polyhaven.com/a/street_lamp_01
-- metal_trash_can: https://polyhaven.com/a/metal_trash_can
-- power_box_01: https://polyhaven.com/a/power_box_01
-- potted_plant_01: https://polyhaven.com/a/potted_plant_01
-- potted_plant_02: https://polyhaven.com/a/potted_plant_02
-- potted_plant_04: https://polyhaven.com/a/potted_plant_04
-- shrub_04: https://polyhaven.com/a/shrub_04
-- shrub_sorrel_01: https://polyhaven.com/a/shrub_sorrel_01
-- concrete_cat_statue: https://polyhaven.com/a/concrete_cat_statue
+- marble_01 (2k): https://polyhaven.com/a/marble_01
+- marble_tiles (2k): https://polyhaven.com/a/marble_tiles
+- marble_mosaic_tiles (1k): https://polyhaven.com/a/marble_mosaic_tiles
+- granite_tile (1k): https://polyhaven.com/a/granite_tile
+- granite_tile_03 (1k): https://polyhaven.com/a/granite_tile_03

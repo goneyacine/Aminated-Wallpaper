@@ -30,4 +30,20 @@ inline Shown at(double seconds, int frame, int wideCount, int smallCount) {
     return {text(number - each, count), text(number, count), t * t * (3 - 2 * t)};
 }
 
+// Two cards on the table of another world: every five minutes one of them changes, in turn. `seed` gives each world other texts.
+inline Shown card(double seconds, int which, int count, int seed) {
+    const long long tick = (long long)std::floor(seconds / kEvery), last = tick - (((tick - which) % 2) + 2) % 2, number = (last - which) / 2 + seed;
+    const float t = last == tick ? float(std::fmin(1, (seconds - double(tick) * kEvery) / kFade)) : 1;
+    return {text(number - 1, count), text(number, count), t * t * (3 - 2 * t)};
+}
+
+// Days since 24 December 2026.
+inline long long dayNumber(const SYSTEMTIME& clock) {
+    const SYSTEMTIME first{2026, 12, 0, 24, 0, 0, 0, 0}, now{clock.wYear, clock.wMonth, 0, clock.wDay, 0, 0, 0, 0};
+    FILETIME a, b;
+    SystemTimeToFileTime(&first, &a), SystemTimeToFileTime(&now, &b);
+    const auto ticks = [](FILETIME f) { return (int64_t(f.dwHighDateTime) << 32) | f.dwLowDateTime; };
+    return (ticks(b) - ticks(a)) / 864000000000LL;
+}
+
 }  // namespace notes

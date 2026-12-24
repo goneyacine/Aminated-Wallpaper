@@ -9,11 +9,17 @@
 // --date Y-M-D-H-M[-S] sets the starting time, --pray holds the prayer light, --silent runs the sound without speakers and prints its loudness.
 #include "desktop.h"
 #include "gpu.h"
+#include "choice.h"
+#include "crowd.h"
 #include "desk.h"
+#include "menu.h"
 #include "notes.h"
+#include "pcb.h"
+#include "player.h"
 #include "prayer.h"
 #include "sky.h"
 #include "sound.h"
+#include "swarm.h"
 #include "terminal.h"
 #include "touch.h"
 #include "weather.h"
@@ -27,7 +33,9 @@
 #include <cstring>
 #include <cwctype>
 #include <fstream>
+#include <memory>
 #include <random>
+#include <sstream>
 
 namespace fs = std::filesystem;
 using std::max;
@@ -167,13 +175,28 @@ private:
     std::uniform_real_distribution<float> u_{0, 1};
 };
 
-class Room {
+// The two open pages: 1 and 2 on 24 December 2026, then two further every day, starting again after page 604.
+static std::array<std::string, 2> mushafPages(const SYSTEMTIME& t) {
+    SYSTEMTIME first{2026, 12, 0, 24, 0, 0, 0, 0}, now{t.wYear, t.wMonth, 0, t.wDay, 0, 0, 0, 0};
+    FILETIME a, b;
+    SystemTimeToFileTime(&first, &a), SystemTimeToFileTime(&now, &b);
+    const auto ticks = [](FILETIME f) { return (int64_t(f.dwHighDateTime) << 32) | f.dwLowDateTime; };
+    const int days = int((ticks(b) - ticks(a)) / 864000000000LL), spread = ((days % 302) + 302) % 302;
+    char right[16], left[16];
+    std::snprintf(right, sizeof right, "%03d.jpg", spread * 2 + 1), std::snprintf(left, sizeof left, "%03d.jpg", spread * 2 + 2);
+    return {right, left};
+}
+
+// What the program needs from any world, whatever it shows.
+class World {
 public:
-    Room(Gpu& g, const fs::path& home, int w, int h) : g_(g), home_(home), data_(home / "data/live.bin"), glass_(data_.window), terminal_(home / "data/terminal.txt"), w_(w), h_(h) { load(), loadLoose(); }
+    virtual ~World() = default;
+    // now: steady seconds for movement. wall: local time for clock, calendar and weather.
+    virtual void draw(double now, const SYSTEMTIME& clock, double wall, float dt, ID3D11RenderTargetView* screen, int sw, int sh) = 0;
 
     Weather forced{-1, 0, 0, 0};
     SYSTEMTIME utc{};          // the moment that decides about sun and lamps
-    desk::Desk things;         // what lies loose on the desk
+    desk::Desk things;         // what lies loose on the desk. Other worlds have nothing loose
     Touch touch;
     bool talk = false;         // for tests: say what the hand does
     bool lampOn = true, candleOn = true, switched = false;  // switched: lamp or candle was just clicked, save it
@@ -181,10 +204,19 @@ public:
     static constexpr float kPrayer = 2.1f;
     float mosque = 1;   // brighter at prayer times
     bool struck = false;  // lightning has just begun: thunder will follow
+    bool byHand = false;  // the hour stands still, set by hand
     Weather now{};      // what the sky is doing
+    const PlayerCard* card = nullptr;  // what the radio, television or laptop shows
+    int pressed = -1;   // one of its buttons, see PlayerCard::Button
+    bool recites = false;
+};
+
+class Room : public World {
+public:
+    Room(Gpu& g, const fs::path& home, int w, int h, int style = 0) : g_(g), home_(home), style_(style), data_(home / "data/live.bin"), glass_(data_.window), terminal_(home / "data/terminal.txt"), w_(w), h_(h) { load(), loadLoose(); }
 
     // now: steady seconds for movement. wall: local time for clock, calendar and weather.
-    void draw(double now, const SYSTEMTIME& clock, double wall, float dt, ID3D11RenderTargetView* screen, int sw, int sh) {
+    void draw(double now, const SYSTEMTIME& clock, double wall, float dt, ID3D11RenderTargetView* screen, int sw, int sh) override {
         const Weather w = this->now = forced.rain >= 0 ? forced : weather::at(wall);
         const int minute = utc.wDay * 1440 + utc.wHour * 60 + utc.wMinute;
         if (minute != minute_ || utc.wSecond != second_) minute_ = minute, second_ = utc.wSecond, sun_ = sky::lightAt(utc.wYear, utc.wMonth, utc.wDay, utc.wHour + utc.wMinute / 60.0 + utc.wSecond / 3600.0);
@@ -193,7 +225,16 @@ public:
         fill(now, clock, w, dt);
         today(clock);
         suns();
-        if (terminal_.step(min(dt, 0.2f))) g_.paint(terminalPaper_.Get(), terminalView_.Get(), terminal_.pixels(), Terminal::kW * 4);
+        const bool typed = terminal_.step(min(dt, 0.2f));
+        if (typed || (card && card->version != cardShown_)) {  // the recitation has a bar at the foot of the laptop
+            laptop_.assign(terminal_.pixels(), terminal_.pixels() + size_t(Terminal::kW) * Terminal::kH);
+            if (card) {
+                cardShown_ = card->version;
+                const int from = recites ? 0 : PlayerCard::kBarW * 3 / 4;  // only a small key while nothing plays
+                for (int y = 0; y < PlayerCard::kBarH; y++) std::copy(card->bar() + y * PlayerCard::kBarW + from, card->bar() + (y + 1) * PlayerCard::kBarW, laptop_.begin() + (Terminal::kH - PlayerCard::kBarH + y) * Terminal::kW + from);
+            }
+            g_.paint(terminalPaper_.Get(), terminalView_.Get(), laptop_.data(), Terminal::kW * 4);
+        }
         auto* c = g_.ctx.Get();
         // ---- the town
         g_.into(town_, townDepth_.Get());
@@ -228,6 +269,7 @@ public:
         g_.views(12, {halos_.Get()}, true);
         g_.use(halo_, g_.add.Get(), g_.depthRead.Get()), c->Draw(UINT(data_.halos.size()) * 6, 0);
         if (carCount_) g_.use(beams_, g_.add.Get(), g_.depthRead.Get()), c->Draw(4 * 4 * 6, 0);
+        if (frame_.daySky.w < 0.9f && w.rain < 0.25f && w.snow < 0.25f) g_.use(firefly_, g_.add.Get(), g_.depthRead.Get()), c->Draw(105 * 6, 0);
         if (w.rain > 0.02f) g_.use(rain_, g_.over.Get(), g_.depthRead.Get()), c->Draw(5200 * 6, 0);
         if (w.snow > 0.02f) g_.use(snow_, g_.over.Get(), g_.depthRead.Get()), c->Draw(3600 * 6, 0);
         // ---- wet glass
@@ -275,21 +317,33 @@ public:
         }
         ID3D11ShaderResourceView* none[40]{};
         c->PSSetShaderResources(0, 40, none);
-        c->OMSetRenderTargets(1, &screen, nullptr);
         const D3D11_VIEWPORT out{0, 0, float(sw), float(sh), 0, 1};
         const D3D11_RECT all{0, 0, sw, sh};
-        c->RSSetViewports(1, &out), c->RSSetScissorRects(1, &all);
+        auto onScreen = [&] { c->OMSetRenderTargets(1, &screen, nullptr), c->RSSetViewports(1, &out), c->RSSetScissorRects(1, &all); };
+        if (style_) g_.into(filmed_);
+        else onScreen();
         g_.views(0, {room_.view.Get(), glow_[0].view.Get()});
         g_.use(film_, g_.opaque.Get(), g_.depthOff.Get()), full();
+        if (!style_) return;
+        c->PSSetShaderResources(0, 40, none), onScreen();
+        g_.views(0, {filmed_.view.Get(), roomDepthView_.Get(), drawing_.Get()}), g_.views(8, {noise_.Get()});
+        g_.use(styled_, g_.opaque.Get(), g_.depthOff.Get()), full();
+        c->PSSetShaderResources(0, 40, none);
     }
 
 private:
     static constexpr int kGlow = 6;
     Gpu& g_;
     fs::path home_;
+    int style_ = 0;     // 1: pixels, 2: blueprint
+    Target filmed_;
+    Shaders styled_;
+    View drawing_;
     Data data_;
     Glass glass_;
     Terminal terminal_;
+    std::vector<uint32_t> laptop_;
+    int cardShown_ = -1;
     int w_, h_, day_ = -1, leafCount_ = 0, carCount_ = 0, carKinds_ = 0, carStart_[8]{}, carSize_[8]{};
     double nextBolt_ = 0, bolt_ = -100;
     float boltSide_ = 0;
@@ -318,7 +372,7 @@ private:
     V3 wipeAt_{};
     View outStatic_, outRooms_, outMosque_, outNight_, outFlash_, outData_, outDepth_, clouds_, noise_, roomStatic_, roomCandle_, roomNight_, roomFlash_, roomData_, roomDepthTex_, itemStatic_, itemCandle_, itemNight_, itemFlash_, itemData_, itemDepthTex_;
     View leaves_, leafShape_, halos_, haloTex_, smoke_, wires_, cars_, drops_, runs_, pageRight_, pageLeft_, calendar_;
-    Shaders outside_, leaf_, falling_, blown_, wire_, car_, beams_, smokeDraw_, fog_, halo_, rain_, drop_, trail_, dry_, finish_, digits_, incense_, flameDraw_, steam_, led_, dust_, bright_, down_, up_, film_, snow_, looseDraw_, lay_, boardDraw_, puffDraw_;
+    Shaders firefly_, outside_, leaf_, falling_, blown_, wire_, car_, beams_, smokeDraw_, fog_, halo_, rain_, drop_, trail_, dry_, finish_, digits_, incense_, flameDraw_, steam_, led_, dust_, bright_, down_, up_, film_, snow_, looseDraw_, lay_, boardDraw_, puffDraw_;
 
     void full() { g_.ctx->Draw(3, 0); }
     void pass(const Shaders& s, const Target& from, const Target& to) {
@@ -391,12 +445,13 @@ private:
         const float zero[4]{};
         g_.ctx->ClearRenderTargetView(trails_.rtv.Get(), zero);
 
-        outside_ = g_.shaders("VSFull", "PSOutside"), leaf_ = g_.shaders("VSLeaf", "PSLeaf"), falling_ = g_.shaders("VSFalling", "PSLeaf"), blown_ = g_.shaders("VSBlown", "PSLeaf"), wire_ = g_.shaders("VSWire", "PSPlain");
+        outside_ = g_.shaders("VSFull", "PSOutside"), leaf_ = g_.shaders("VSLeaf", "PSLeaf"), firefly_ = g_.shaders("VSFirefly", "PSFirefly"), falling_ = g_.shaders("VSFalling", "PSLeaf"), blown_ = g_.shaders("VSBlown", "PSLeaf"), wire_ = g_.shaders("VSWire", "PSPlain");
         car_ = g_.shaders("VSCar", "PSCar"), beams_ = g_.shaders("VSBeam", "PSHalo"), smokeDraw_ = g_.shaders("VSSmoke", "PSSmoke"), fog_ = g_.shaders("VSFull", "PSFog"), halo_ = g_.shaders("VSHalo", "PSHalo"), rain_ = g_.shaders("VSRain", "PSRain");
         snow_ = g_.shaders("VSSnow", "PSSnow"), looseDraw_ = g_.shaders("VSLoose", "PSLoose"), lay_ = g_.shaders("VSFull", "PSLay"), boardDraw_ = g_.shaders("VSBoard", "PSLed"), puffDraw_ = g_.shaders("VSPuff", "PSPuff");
         drop_ = g_.shaders("VSDrop", "PSDrop"), trail_ = g_.shaders("VSDrop", "PSTrail"), dry_ = g_.shaders("VSFull", "PSDry"), finish_ = g_.shaders("VSFull", "PSRoom"), digits_ = g_.shaders("VSDigits", "PSPlain");
         incense_ = g_.shaders("VSIncense", "PSIncense"), flameDraw_ = g_.shaders("VSFlame", "PSFlame"), steam_ = g_.shaders("VSSteam", "PSSteam"), led_ = g_.shaders("VSLed", "PSLed"), dust_ = g_.shaders("VSDust", "PSDust");
         bright_ = g_.shaders("VSFull", "PSBright"), down_ = g_.shaders("VSFull", "PSDown"), up_ = g_.shaders("VSFull", "PSUp"), film_ = g_.shaders("VSFull", "PSFilm");
+        if (style_) filmed_ = g_.target(w_, h_, DXGI_FORMAT_R8G8B8A8_UNORM), styled_ = g_.shaders("VSFull", style_ == 1 ? "PSPixels" : "PSBlueprint"), drawing_ = g_.picture(home_ / "data/blueprint.png", false);
 
         D3D11_BLEND_DESC b{};
         auto& t = b.RenderTarget[0];
@@ -508,11 +563,7 @@ private:
 
     // Which text hangs in which frame right now.
     void hang(const SYSTEMTIME& clock, double wall) {
-        SYSTEMTIME first{2026, 12, 0, 24, 0, 0, 0, 0}, now{clock.wYear, clock.wMonth, 0, clock.wDay, 0, 0, 0, 0};
-        FILETIME a, b;
-        SystemTimeToFileTime(&first, &a), SystemTimeToFileTime(&now, &b);
-        const auto ticks = [](FILETIME f) { return (int64_t(f.dwHighDateTime) << 32) | f.dwLowDateTime; };
-        const long long day = (ticks(b) - ticks(a)) / 864000000000LL;
+        const long long day = notes::dayNumber(clock);
         const float large = float(notes::text(day, largeCount_)), tall = float(notes::text(day, tallCount_));
         frame_.note[0] = {large, large, 1, 0}, frame_.note[1] = {tall, tall, 1, 0};
         for (int i = 0; i < notes::kFrames; i++) { const auto n = notes::at(wall, i, wideCount_, smallCount_); frame_.note[2 + i] = {float(n.before), float(n.now), n.fade, 0}; }
@@ -527,6 +578,17 @@ private:
     V3 onHeight(float x, float y, float z) const { const V3 e = eyeNow(), d = rayOf(x, y); return e + d * ((z - e.z) / min(d.z, -0.02f)); }
     V3 onWall(float x, float y, float wall) const { const V3 e = eyeNow(), d = rayOf(x, y); return e + d * ((wall - e.y) / max(d.y, 0.02f)); }
     static constexpr float kDesk = 0.76f;
+    // Which part of the laptop's screen this ray meets, 0 to 1 from its upper left corner. The numbers are those of laptop() in scene/modern.py.
+    static bool onLaptop(V3 e, V3 d, float* u, float* v) {
+        constexpr float lean = 0.349066f, turn = 0.10f;
+        const float c = std::cos(turn), s = std::sin(turn);
+        auto way = [&](float a, float b, float h) { return V3{a * c - b * s, a * s + b * c, h}; };
+        const V3 o = V3{-0.185f, 0.060f, kDesk} + way(0, 0.205f, 0.015f), across = way(1, 0, 0), up = way(0, std::sin(lean), std::cos(lean)), out = way(0, -std::cos(lean), std::sin(lean));
+        const float k = dot(o - e, out) / min(dot(d, out), -0.01f);
+        const V3 p = e + d * k - o;
+        *u = (dot(p, across) + 0.194f) / 0.388f, *v = 1 - (dot(p, up) - 0.010f) / 0.217f;
+        return *u >= 0 && *u <= 1 && *v >= 0 && *v <= 1;
+    }
 
     // How far along this ray a loose thing is hit, or a negative number.
     float hit(const desk::Thing& t, V3 e, V3 d) const {
@@ -554,7 +616,8 @@ private:
                 if (std::fabs(k.x - c.center.x) < c.size.x * 0.62f && std::fabs(k.z - c.center.z - 0.012f) < c.size.z * 0.80f) what = Touch::Candle;
                 const V3 l = onWall(x, y, frame_.lampAt.y);
                 if (std::fabs(l.x - frame_.lampAt.x) < 0.145f && std::fabs(l.z - frame_.lampAt.z - 0.010f) < 0.030f) what = Touch::Lamp;
-                float best = 1e9f;
+                float best = 1e9f, u, v;
+                if (card && onLaptop(e, d, &u, &v) && v > 1 - float(PlayerCard::kBarH) / Terminal::kH) if (const int b = PlayerCard::onBar(u, recites); b >= 0) what = Touch::Player + b;
                 if (y > 0.5f) for (int n = 0; n < kArm; n++) { const float s = hit(things.things[size_t(n)], e, d); if (s > 0 && s < best) best = s, what = n + 1; }
                 touch.show(cell, uint8_t(what));
             }
@@ -572,7 +635,8 @@ private:
                 glowHeight_ = kDesk + g.rest + g.tall * 0.5f;
                 const V3 p = onHeight(e.x, e.y, glowHeight_);
                 things.grab(e.what - 1, {p.x, p.y});
-            } else if (e.what == Touch::Lamp) lampOn = !lampOn, switched = true;
+            } else if (e.what >= Touch::Player && e.what < Touch::Player + 5) pressed = e.what - Touch::Player;
+            else if (e.what == Touch::Lamp) lampOn = !lampOn, switched = true;
             else if (e.what == Touch::Candle) { candleOn = !candleOn, switched = true; if (!candleOn) puff_ = 1; }
             else if (e.what == Touch::Window) wiping_ = true, wipeAt_ = onWall(e.x, e.y, data_.wall + 0.05f);
         }
@@ -641,17 +705,9 @@ private:
         const int day = t.wYear * 400 + t.wMonth * 32 + t.wDay;
         if (day == day_) return;
         day_ = day;
-        // pages 1 and 2 on 24 December 2026, then two further every day, starting again after page 604
-        SYSTEMTIME first{2026, 12, 0, 24, 0, 0, 0, 0}, now{t.wYear, t.wMonth, 0, t.wDay, 0, 0, 0, 0};
-        FILETIME a, b;
-        SystemTimeToFileTime(&first, &a), SystemTimeToFileTime(&now, &b);
-        const auto ticks = [](FILETIME f) { return (int64_t(f.dwHighDateTime) << 32) | f.dwLowDateTime; };
-        const int days = int((ticks(b) - ticks(a)) / 864000000000LL), spread = ((days % 302) + 302) % 302;
         char name[40];
-        std::snprintf(name, sizeof name, "pages/%03d.jpg", spread * 2 + 1);
-        pageRight_ = g_.picture(home_ / "data" / name, true);
-        std::snprintf(name, sizeof name, "pages/%03d.jpg", spread * 2 + 2);
-        pageLeft_ = g_.picture(home_ / "data" / name, true);
+        const auto [right, left] = style_ ? std::array<std::string, 2>{"plain_right.jpg", "plain_left.jpg"} : mushafPages(t);  // Quran text must stay readable, so the other styles show empty framed pages
+        pageRight_ = g_.picture(home_ / "data/pages" / right, true), pageLeft_ = g_.picture(home_ / "data/pages" / left, true);
         const int month = std::clamp((t.wYear - data_.firstYear) * 12 + t.wMonth - data_.firstMonth, 0, data_.months - 1);
         std::snprintf(name, sizeof name, "calendar/%02d.png", month);
         calendar_ = g_.picture(home_ / "data" / name, true);
@@ -772,10 +828,12 @@ private:
     }
 };
 
+#include "place.h"
+
 // What the window procedure and the main loop share.
 static struct App {
     enum Mode { Window, Wallpaper, Saver } mode = Window;
-    int command = 0;
+    int command = 0;        // -1: the panel, -2: the plain menu
     bool leave = false, again = false, icon = false;
     POINT mouse{-1, -1};
     UINT taskbar = 0;
@@ -787,13 +845,14 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == g_app.taskbar && m && g_app.mode == App::Wallpaper) g_app.icon = desktop::tray(h, true);  // Explorer came back
     switch (m) {
         case WM_APP + 1:
-            if (LOWORD(l) == WM_RBUTTONUP || LOWORD(l) == WM_LBUTTONUP) g_app.command = -1;
+            if (LOWORD(l) == WM_LBUTTONUP) g_app.command = -1;
+            if (LOWORD(l) == WM_RBUTTONUP) g_app.command = -2;
             return 0;
         case WM_DISPLAYCHANGE:  // a new screen size needs a new start
             if (g_app.mode == App::Wallpaper && (GetSystemMetrics(SM_CXSCREEN) != g_app.width || GetSystemMetrics(SM_CYSCREEN) != g_app.height)) g_app.again = g_app.leave = true;
             return 0;
         case WM_SYSKEYDOWN: if (g_app.mode == App::Saver) g_app.leave = true; break;
-        case WM_KEYDOWN: if (w == VK_ESCAPE || g_app.mode == App::Saver) g_app.leave = true; return 0;
+        case WM_KEYDOWN: if (w == 'M' && g_app.mode == App::Window) { g_app.command = -1; return 0; } if (w == VK_ESCAPE || g_app.mode == App::Saver) g_app.leave = true; return 0;
         case WM_LBUTTONUP: if (g_app.mode == App::Window && g_app.touch) ReleaseCapture(), g_app.touch->press(false); return 0;
         case WM_LBUTTONDOWN: case WM_RBUTTONDOWN:
             if (g_app.mode == App::Saver) g_app.leave = true;
@@ -818,6 +877,66 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return DefWindowProcW(h, m, w, l);
 }
 
+// The desk, and every finished world in data/worlds. A world that is not finished has no world.ini and is not shown.
+static std::vector<WorldInfo> findWorlds(const fs::path& home) {
+    using namespace weather;
+    std::vector<WorldInfo> all{{"desk", L"Rainy Desk", {Calm, Mist, Drizzle, Rain, Storm, Wind, Snow}, {L"Clear", L"Mist", L"Drizzle", L"Rain", L"Storm", L"Wind", L"Snow"}, {}, {}, home / "data/previews/desk.jpg"}};
+    WorldInfo pixel = all[0], blueprint = all[0];
+    pixel.id = "pixel", pixel.name = L"Pixel art", pixel.style = 1, pixel.preview = home / "data/previews/pixel.jpg";
+    blueprint.id = "blueprint", blueprint.name = L"Blueprint", blueprint.style = 2, blueprint.preview = home / "data/previews/blueprint.jpg";
+    std::error_code none;
+    std::vector<std::pair<int, WorldInfo>> found;
+    for (const auto& d : fs::directory_iterator(home / "data/worlds", none)) {
+        std::ifstream in(d.path() / "world.ini");
+        WorldInfo w;
+        int place = 99;
+        w.id = d.path().filename().string(), w.folder = d.path(), w.preview = d.path() / "preview.jpg";
+        for (std::string line; std::getline(in, line);) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            const size_t e = line.find('=');
+            if (e == line.npos) continue;
+            const std::string key = line.substr(0, e), v = line.substr(e + 1);
+            auto kind = [](const std::string& k) { for (int n = 0; n < AllKinds; n++) if (k == kNames[n]) return n; return -1; };
+            if (key == "name") w.name.assign(v.begin(), v.end());
+            if (key == "place") place = std::atoi(v.c_str());
+            if (key == "order") { std::istringstream s(v); for (std::string k; s >> k;) if (kind(k) >= 0) w.order.push_back(Kind(kind(k))); }
+            if (key == "kind") if (const size_t c = v.find(' '); c != v.npos && kind(v.substr(0, c)) >= 0) w.kinds.push_back(Kind(kind(v.substr(0, c)))), w.kindNames.emplace_back(v.begin() + long(c) + 1, v.end());
+        }
+        if (!w.name.empty() && !w.kinds.empty() && !w.order.empty()) found.emplace_back(place, w);
+    }
+    found.emplace_back(4, pixel), found.emplace_back(6, blueprint);
+    std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    for (auto& f : found) all.push_back(std::move(f.second));
+    return all;
+}
+
+static std::unique_ptr<World> makeWorld(const std::string& id, const std::vector<WorldInfo>& worlds, Gpu& gpu, const fs::path& home, int w, int h) {
+    for (const WorldInfo& i : worlds) if (i.id == id) return i.desk() ? std::unique_ptr<World>(std::make_unique<Room>(gpu, home, w, h, i.style)) : std::make_unique<Place>(gpu, home, i.folder, w, h);
+    return std::make_unique<Room>(gpu, home, w, h);
+}
+
+// For checking: the panel as a picture, without opening it.
+static int pictureOfMenu(Choice& choice, const std::vector<WorldInfo>& worlds, const fs::path& file, int reciter, int surah) {
+    Menu menu(choice);
+    Recital quran;
+    if (reciter >= 0) quran.choose(reciter, surah);
+    menu.worlds = worlds, menu.quran = &quran;
+    const float scale = 2;
+    const UINT w = UINT(Menu::kWide * scale), h = UINT(menu.tall() * scale);
+    Com<IWICImagingFactory> f;
+    Com<IWICBitmap> b;
+    Com<IWICStream> s;
+    Com<IWICBitmapEncoder> e;
+    Com<IWICBitmapFrameEncode> p;
+    check(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&f)), "picture factory");
+    check(f->CreateBitmap(w, h, GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnDemand, &b), "picture");
+    menu.picture(b.Get(), scale);
+    check(f->CreateStream(&s), "stream"), check(s->InitializeFromFilename(file.c_str(), GENERIC_WRITE), "file");
+    check(f->CreateEncoder(GUID_ContainerFormatPng, nullptr, &e), "png"), check(e->Initialize(s.Get(), WICBitmapEncoderNoCache), "png");
+    check(e->CreateNewFrame(&p, nullptr), "png"), check(p->Initialize(nullptr), "png"), check(p->WriteSource(b.Get(), nullptr), "png"), check(p->Commit(), "png"), check(e->Commit(), "png");
+    return 0;
+}
+
 int wmain(int argc, wchar_t** argv) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -825,11 +944,14 @@ int wmain(int argc, wchar_t** argv) {
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     fs::path home = fs::path(exe).parent_path(), shot;
     if (!fs::exists(home / "shaders.hlsl")) home = home.parent_path() / "live";
-    double shotTime = 0, bench = 0, film = 0;
+    double shotTime = 0, bench = 0, film = 0, speed = 1;
+    int reciter = -1, surah = 1;  // --quran: play this, without sound, for pictures and tests
     bool mute = false, silent = false, pray = false, always = false;  // always: keep drawing even when covered, for testing
     Weather forced{-1, 0, 0, 0};
     float flash = -1;
     SYSTEMTIME fixed{};
+    Choice choice;
+    fs::path menuShot;
     struct Move { double at; float x, y; int button; };
     std::vector<Move> moves;
     for (int i = 1; i < argc; i++) {
@@ -837,6 +959,7 @@ int wmain(int argc, wchar_t** argv) {
         if (a == L"--shot" && i + 2 < argc) shot = argv[++i], shotTime = _wtof(argv[++i]);
         else if (a == L"--bench" && i + 1 < argc) bench = _wtof(argv[++i]);
         else if (a == L"--film" && i + 2 < argc) shotTime = _wtof(argv[++i]), film = _wtof(argv[++i]);
+        else if (a == L"--speed" && i + 1 < argc) speed = _wtof(argv[++i]);  // with --film: the hours fly by, 3600 is an hour in a second
         else if (a == L"--home" && i + 1 < argc) home = argv[++i];
         else if (a == L"--hand" && i + 1 < argc) { std::ifstream in(argv[++i]); for (Move m; in >> m.at >> m.x >> m.y >> m.button;) moves.push_back(m); }
         else if (a == L"--wallpaper") g_app.mode = App::Wallpaper;
@@ -844,14 +967,19 @@ int wmain(int argc, wchar_t** argv) {
         else if (a.starts_with(L"/p") || a.starts_with(L"/P") || std::iswdigit(a[0])) return 0;  // no tiny preview
         else if (a.starts_with(L"/c") || a.starts_with(L"/C")) return MessageBoxW(nullptr, L"Rainy Desk has no settings here. Use its icon in the tray.", L"Rainy Desk", MB_OK), 0;
         else if (a == L"--mute") mute = true;
+        else if (a == L"--time" && i + 1 < argc) { int hh = 0, mm = 0; swscanf(argv[++i], L"%d:%d", &hh, &mm), choice.minutes = hh * 60 + mm; }
+        else if (a == L"--city" && i + 1 < argc) { const std::wstring k = argv[++i]; for (int n = 0; n < prayer::kCityCount; n++) if (k == std::wstring(prayer::kCities[n].name, prayer::kCities[n].name + std::strlen(prayer::kCities[n].name))) choice.city = n, prayer::here = prayer::kCities[n]; }
+        else if (a == L"--menu" && i + 1 < argc) menuShot = argv[++i];
+        else if (a == L"--world" && i + 1 < argc) { const std::wstring k = argv[++i]; choice.world.assign(k.begin(), k.end()); }
         else if (a == L"--always") always = true;
+        else if (a == L"--quran" && i + 2 < argc) reciter = _wtoi(argv[++i]), surah = _wtoi(argv[++i]);
         else if (a == L"--silent") silent = true;
         else if (a == L"--pray") pray = true;
         else if (a == L"--flash") flash = 1;
         else if (a == L"--date" && i + 1 < argc) swscanf(argv[++i], L"%hu-%hu-%hu-%hu-%hu-%hu", &fixed.wYear, &fixed.wMonth, &fixed.wDay, &fixed.wHour, &fixed.wMinute, &fixed.wSecond);
         else if (a == L"--weather" && i + 1 < argc) {
             const std::wstring k = argv[++i];
-            for (int n = 0; n < weather::Kinds; n++) if (k == std::wstring(weather::kNames[n], weather::kNames[n] + std::strlen(weather::kNames[n]))) forced = weather::kLooks[n], forced.cover = n == weather::Snow ? 0.9f : 0;
+            for (int n = 0; n < weather::AllKinds; n++) if (k == std::wstring(weather::kNames[n], weather::kNames[n] + std::strlen(weather::kNames[n]))) forced = weather::kLooks[n], forced.cover = n == weather::Snow ? 0.9f : 0;
             if (forced.rain < 0) return std::puts("unknown weather"), 2;
         }
         else return std::puts("see the top of main.cpp for the options"), 2;
@@ -871,11 +999,14 @@ int wmain(int argc, wchar_t** argv) {
         return utc;
     };
     constexpr int W = 1920, H = 1080;
+    const std::vector<WorldInfo> worlds = findWorlds(home);
+    if (!menuShot.empty()) return pictureOfMenu(choice, worlds, menuShot, reciter, surah);
     Gpu gpu;
     if (!shot.empty() || bench > 0 || film > 0) {
         gpu.start(nullptr, W, H, home / "shaders.hlsl");
-        Room room(gpu, home, W, H);
-        room.forced = forced, room.utc = utcNow(0);
+        const std::unique_ptr<World> made = makeWorld(choice.world, worlds, gpu, home, W, H);
+        World& room = *made;
+        room.forced = forced, room.utc = choice.shown(utcNow(0));
         const Target out = gpu.target(W, H, DXGI_FORMAT_R8G8B8A8_UNORM);
         bool pressed = false;
         auto hand = [&](double t) {  // plays the recorded hand
@@ -888,6 +1019,19 @@ int wmain(int argc, wchar_t** argv) {
             }
         };
         if (pray) room.mosque = Room::kPrayer;
+        Recital recital;
+        PlayerCard card;
+        recital.volume = 0;
+        room.card = &card;
+        if (reciter >= 0) recital.choose(reciter, surah), recital.play();
+        auto press = [&] {
+            const int b = std::exchange(room.pressed, -1);
+            if (b == PlayerCard::Play) recital.toggle();
+            if (b == PlayerCard::Back || b == PlayerCard::Next) recital.turn(b == PlayerCard::Back ? -1 : 1);
+            if (b == PlayerCard::Quieter || b == PlayerCard::Louder) recital.louder(b == PlayerCard::Quieter ? -1 : 1);
+            if (b >= 0) std::fprintf(stderr, "button %d: state %d, source %d, surah %d, volume %.1f\n", b, int(recital.state()), recital.source(), recital.surah(), recital.volume);
+        };
+        auto listen = [&] { press(), recital.update(1 / 30.f, false), card.step(1 / 30.f, recital), room.recites = recital.on(); if (reciter >= 0) Sleep(28); };
         if (bench > 0) {
             D3D11_QUERY_DESC qd{D3D11_QUERY_EVENT, 0};
             Com<ID3D11Query> q;
@@ -896,6 +1040,7 @@ int wmain(int argc, wchar_t** argv) {
             const auto begin = std::chrono::steady_clock::now();
             for (int i = 0; std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count() < bench; i++) {
                 const auto a = std::chrono::steady_clock::now();
+                recital.update(1 / 30.f, false), card.step(1 / 30.f, recital), room.recites = recital.on();
                 room.draw(100 + i / 30.0, localNow(), wallNow(), 1 / 30.f, out.rtv.Get(), W, H);
                 gpu.ctx->End(q.Get());
                 BOOL done = FALSE;
@@ -908,13 +1053,13 @@ int wmain(int argc, wchar_t** argv) {
         if (film > 0) {
             _setmode(_fileno(stdout), _O_BINARY);
             for (double t = max(0.0, shotTime - 12); t < shotTime + film; t += 1 / 30.0) {
-                hand(t), room.utc = utcNow(t - shotTime);
+                hand(t), listen(), room.utc = choice.shown(utcNow(max(0.0, t - shotTime) * speed));
                 room.draw(t, localNow(), wallNow(), 1 / 30.f, out.rtv.Get(), W, H);
                 if (t >= shotTime) gpu.film(out.texture.Get(), stdout);
             }
             return 0;
         }
-        for (double t = max(0.0, shotTime - 12); t < shotTime; t += 1 / 30.0) hand(t), room.draw(t, localNow(), wallNow(), 1 / 30.f, out.rtv.Get(), W, H);
+        for (double t = max(0.0, shotTime - 12); t < shotTime; t += 1 / 30.0) hand(t), listen(), room.draw(t, localNow(), wallNow(), 1 / 30.f, out.rtv.Get(), W, H);
         room.flash = flash;
         room.draw(shotTime, localNow(), wallNow(), 1 / 30.f, out.rtv.Get(), W, H);
         gpu.save(out.texture.Get(), shot);
@@ -945,28 +1090,58 @@ int wmain(int argc, wchar_t** argv) {
     ShowWindow(win, wallpaper ? SW_SHOWNA : SW_SHOW);
     if (saver) SetForegroundWindow(win);
     gpu.start(win, bw, bh, home / "shaders.hlsl");
-    Room room(gpu, home, W, H);
-    room.forced = forced;
     const desktop::Settings settings(home / "settings.ini");
-    room.talk = silent;
+    choice.load(settings);
+    if (std::none_of(worlds.begin(), worlds.end(), [&](const WorldInfo& i) { return i.id == choice.world; })) choice.world = "desk";
     bool touching = settings.get(L"touch", 1) && !saver;
-    g_app.touch = saver ? nullptr : &room.touch;
-    // the desk as it was left
-    room.lampOn = settings.get(L"lamp", 1), room.candleOn = settings.get(L"candle", 1);
-    if (!saver) {
-        for (int i = 0; i < kArm; i++) {
-            const std::wstring n = kThingNames[i];
-            const int x = settings.get((n + L".x").c_str(), INT_MIN), y = settings.get((n + L".y").c_str(), INT_MIN);
-            if (x != INT_MIN && y != INT_MIN) room.things.restore(i, {float(x) / 10000, float(y) / 10000});
+    std::unique_ptr<World> world;
+    const WorldInfo* info = nullptr;
+    Recital recital;  // silent until somebody presses play. It goes on when the world changes or a window covers the desktop
+    PlayerCard card;
+    recital.order.after = std::clamp(settings.get(L"quran.after", 0), 0, 2), recital.volume = float(std::clamp(settings.get(L"quran.volume", 70), 0, 100)) / 100;
+    // Leaves the old world and enters the one that was chosen, with everything as it was left there.
+    auto enter = [&] {
+        g_app.touch = nullptr, world.reset();
+        gpu.ctx->ClearState(), gpu.ctx->Flush(), gpu.again();  // lets go of the pictures of the old world. Without the flush they stay in memory while the screen is dark
+        world = makeWorld(choice.world, worlds, gpu, home, W, H);
+        gpu.ctx->Flush();
+        for (const WorldInfo& i : worlds) if (i.id == choice.world) info = &i;
+        world->talk = silent;
+        const std::wstring own = info->desk() ? L"" : std::wstring(info->id.begin(), info->id.end()) + L".";
+        world->lampOn = settings.get((own + L"lamp").c_str(), 1), world->candleOn = settings.get((own + L"candle").c_str(), 1);
+        if (!saver && info->desk()) {
+            for (int i = 0; i < kArm; i++) {
+                const std::wstring n = kThingNames[i];
+                const int x = settings.get((n + L".x").c_str(), INT_MIN), y = settings.get((n + L".y").c_str(), INT_MIN);
+                if (x != INT_MIN && y != INT_MIN) world->things.restore(i, {float(x) / 10000, float(y) / 10000});
+            }
+            world->things.settle();
         }
-        room.things.settle();
-    }
-    if (wallpaper && touching) room.touch.start(bw, bh);
+        world->card = &card, world->recites = recital.on();
+        if (!recital.on()) {  // every world remembers its own station; in the two holy places that is their live channel
+            const int usual = info->id == "makkah" ? 0 : info->id == "madinah" ? 1 : settings.get(L"quran.source", kFirstReciter);
+            recital.choose(settings.get((std::wstring(info->id.begin(), info->id.end()) + L".quran").c_str(), usual), settings.get(L"quran.surah", 1)), recital.changed = false;
+        }
+        if (wallpaper && touching) world->touch.start(bw, bh);
+        g_app.touch = saver ? nullptr : &world->touch;
+        choice.jump();
+    };
+    enter();
+    double fadeAt = -10, fadeIn = -10;  // a change of world: dark, load, light again
     Sound sound(home / "data/sound");
     sound.rainOn = !mute && settings.get(L"rain", 1), sound.adhanOn = !mute && settings.get(L"adhan", 1), sound.volume = float(settings.get(L"volume", 50)) / 100;
+    sound.allOn = choice.sound;
+    Menu menu(choice);
+    menu.worlds = worlds, menu.quran = &recital;
+    menu.changed = [&](Menu::What what) {
+        if (what == Menu::More) { g_app.command = -2; return; }
+        if (what == Menu::Sound) sound.allOn = choice.sound;
+        if (what == Menu::World) fadeAt = -1;  // begins with the next picture
+        choice.save(settings);
+    };
     if (silent) sound.silent();
     if (HANDLE other = saver ? OpenMutexW(SYNCHRONIZE, FALSE, L"RainyDeskWallpaper") : nullptr) sound.adhanOn = false, CloseHandle(other);  // the wallpaper already calls
-    bool paused = false, hidden = false, called[prayer::Count]{};
+    bool paused = false, hidden = false, recited = false, called[prayer::Count]{};
     bool blind = false;  // the screen is locked or off
     int prayerDay = -1, second = -1;
     double shift[prayer::Count]{};  // seconds, from settings.ini, for example Asr=2 for two minutes later
@@ -975,12 +1150,14 @@ int wmain(int argc, wchar_t** argv) {
     int frames = 0;
     while (!g_app.leave) {
         for (MSG m{}; PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE);) TranslateMessage(&m), DispatchMessageW(&m);
-        if (g_app.command == -1) {
+        if (g_app.command == -1) g_app.command = 0, menu.show();
+        menu.tick();
+        if (g_app.command == -2) {
             g_app.command = 0;
-            if (wallpaper) room.touch.listen(false);  // clicks beside the menu must close it
-            switch (const int id = desktop::menu(control, sound.rainOn, sound.adhanOn, sound.volume, paused, touching)) {
-                case desktop::Tidy: room.things.tidy(); break;
-                case desktop::Touching: settings.set(L"touch", touching = !touching); if (touching) room.touch.start(bw, bh); else room.touch.stop(), room.touch.leave(); break;
+            if (wallpaper) world->touch.listen(false);  // clicks beside the menu must close it
+            switch (const int id = desktop::menu(control ? control : win, sound.rainOn, sound.adhanOn, sound.volume, paused, touching)) {
+                case desktop::Tidy: world->things.tidy(); break;
+                case desktop::Touching: settings.set(L"touch", touching = !touching); if (touching) world->touch.start(bw, bh); else world->touch.stop(), world->touch.leave(); break;
                 case desktop::Rain: settings.set(L"rain", sound.rainOn = !sound.rainOn); break;
                 case desktop::Adhan: settings.set(L"adhan", sound.adhanOn = !sound.adhanOn); if (!sound.adhanOn) sound.hush(); break;
                 case desktop::Loud25: case desktop::Loud50: case desktop::Loud75: case desktop::Loud100: sound.volume = 0.25f * float(id - desktop::Loud25 + 1), settings.set(L"volume", 25 * (id - desktop::Loud25 + 1)); break;
@@ -996,7 +1173,9 @@ int wmain(int argc, wchar_t** argv) {
         const float dt = float(now - last);
         last = now;
         // prayer times: the mosque shines for ten minutes, and the adhan is heard from afar
-        const SYSTEMTIME utc = room.utc = utcNow(now);
+        const SYSTEMTIME utc = utcNow(now);
+        world->utc = choice.shown(utc), world->byHand = choice.minutes >= 0;
+        world->forced = forced.rain >= 0 ? forced : choice.weatherNow(wallNow(), max(dt, 0.f), info->kinds, info->order);
         if (utc.wDay != prayerDay) {
             prayerDay = utc.wDay, std::fill(std::begin(called), std::end(called), false);
             for (int i = 0; i < prayer::Count; i++) shift[i] = 60.0 * settings.get(std::wstring(prayer::kNames[i], prayer::kNames[i] + std::strlen(prayer::kNames[i])).c_str(), 0);
@@ -1005,14 +1184,14 @@ int wmain(int argc, wchar_t** argv) {
         const auto due = prayer::times(utc.wYear, utc.wMonth, utc.wDay);
         float glow = 1;
         for (int i = 0; i < prayer::Count; i++) {
-            const double since = (hour - due[i]) * 3600 - shift[i];
+            const double since = std::remainder((hour - due[size_t(i)]) * 3600 - shift[i], 86400.0);  // across midnight too
             if (since >= 0 && since < 600) glow = max(glow, 1 + (Room::kPrayer - 1) * ease(0, 12, float(since)) * (1 - ease(570, 600, float(since))));
             if (since >= 0 && since < 45 && !called[i]) {
                 called[i] = true;
                 if (i != prayer::Fajr) sound.adhan();  // Fajr has its own words, and we have no recording of it yet
             }
         }
-        room.mosque = glow;
+        world->mosque = glow;
         if (silent && int(now) != second) {
             second = int(now);
             const auto [peak, rms] = sound.loudness();
@@ -1023,25 +1202,54 @@ int wmain(int argc, wchar_t** argv) {
             if (wallpaper && !g_app.icon) g_app.icon = desktop::tray(control, true);
             if (wallpaper && !IsWindow(win)) g_app.again = g_app.leave = true;  // Explorer went away
         }
+        // the recitation: buttons, the adhan, and what to remember
+        if (const int b = std::exchange(world->pressed, -1); b >= 0) {
+            if (b == PlayerCard::Play) recital.toggle();
+            if (b == PlayerCard::Back || b == PlayerCard::Next) recital.turn(b == PlayerCard::Back ? -1 : 1);
+            if (b == PlayerCard::Quieter || b == PlayerCard::Louder) recital.louder(b == PlayerCard::Quieter ? -1 : 1);
+        }
+        if (recital.on() && !recited && !sound.allOn && !mute) choice.sound = sound.allOn = true, choice.save(settings);  // whoever presses play wants to hear it
+        recited = recital.on();
+        recital.update(max(dt, 0.f), mute || !sound.allOn || sound.praying());
+        sound.softer = recital.heard() ? 0.30f : 1;
+        world->recites = recital.on();
+        if (!paused && !hidden && !blind) card.step(dt, recital);
+        if (recital.changed) {
+            recital.changed = false;
+            settings.set((std::wstring(info->id.begin(), info->id.end()) + L".quran").c_str(), recital.source());
+            if (recital.now().kind != Source::Tv) settings.set(L"quran.source", recital.source());
+            settings.set(L"quran.surah", recital.surah()), settings.set(L"quran.after", recital.order.after), settings.set(L"quran.volume", int(std::lround(recital.volume * 100)));
+        }
         if (blind) blind = gpu.chain->Present(0, DXGI_PRESENT_TEST) == DXGI_STATUS_OCCLUDED;
-        if (wallpaper && touching) room.touch.listen(!paused && !hidden && !blind);
-        if (room.things.changed) {
-            room.things.changed = false;
-            for (int i = 0; i < kArm; i++) {
-                const desk::Thing& t = room.things.things[size_t(i)];
+        if (wallpaper && touching) world->touch.listen(!paused && !hidden && !blind);
+        if (world->things.changed) {
+            world->things.changed = false;
+            for (int i = 0; info->desk() && i < kArm; i++) {
+                const desk::Thing& t = world->things.things[size_t(i)];
                 const std::wstring n = kThingNames[i];
                 settings.set((n + L".x").c_str(), int(std::lround(t.at.x * 10000))), settings.set((n + L".y").c_str(), int(std::lround(t.at.y * 10000)));
             }
         }
-        if (room.switched) room.switched = false, settings.set(L"lamp", room.lampOn), settings.set(L"candle", room.candleOn);
-        if (paused || hidden || blind) {
-            sound.update(max(dt, 0.f), room.now.rain, room.now.wind, false);
-            Sleep(100);
+        if (world->switched) {
+            world->switched = false;
+            const std::wstring own = info->desk() ? L"" : std::wstring(info->id.begin(), info->id.end()) + L".";
+            settings.set((own + L"lamp").c_str(), world->lampOn), settings.set((own + L"candle").c_str(), world->candleOn);
+        }
+        if (fadeAt == -1) fadeAt = info->id == choice.world ? -10 : now;
+        if (fadeAt >= 0 && (now - fadeAt > 0.35 || paused || hidden || blind)) {
+            enter();
+            fadeAt = -10, fadeIn = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count(), last = fadeIn;
             continue;
         }
-        room.draw(now + 60, localNow(), wallNow(), dt, gpu.screen.Get(), bw, bh);
-        if (room.struck) room.struck = false, sound.thunder(1.2f + 3.5f * hash(float(now)));
-        sound.update(dt, room.now.rain, room.now.wind, true);
+        if (paused || hidden || blind) {
+            sound.update(max(dt, 0.f), world->now.rain, world->now.wind, false);
+            Sleep(menu.open() ? 15 : 100);  // the panel stays quick even when the wallpaper rests
+            continue;
+        }
+        world->draw(now + 60, localNow(), wallNow(), dt, gpu.screen.Get(), bw, bh);
+        gpu.dim(gpu.screen.Get(), bw, bh, fadeAt >= 0 ? 1 - ease(0, 0.33f, float(now - fadeAt)) : ease(0, 0.6f, float(now - fadeIn)));
+        if (world->struck) world->struck = false, sound.thunder(1.2f + 3.5f * hash(float(now)));
+        sound.update(dt, world->now.rain, world->now.wind, true);
         const HRESULT shown = gpu.chain->Present(2, 0);  // every second refresh: 30 frames per second on a 60 Hz screen
         blind = shown == DXGI_STATUS_OCCLUDED && !always;
         if (FAILED(shown)) {  // the graphics driver was reset or updated: start afresh, but never in a tight circle
@@ -1050,8 +1258,8 @@ int wmain(int argc, wchar_t** argv) {
         }
         if (always && ++frames % 60 == 1) std::fprintf(stderr, "frame %d: %s (0x%08lx)\n", frames, shown == S_OK ? "shown" : shown == DXGI_STATUS_OCCLUDED ? "hidden by Windows" : "problem", static_cast<unsigned long>(shown));
     }
-    if (silent) std::fprintf(stderr, "mouse: %d played events, %d by a real hand, slowest answer %d microseconds, icons cover %d of 32400 cells\n", int(room.touch.played), int(room.touch.real), int(room.touch.slowest), room.touch.iconCells());
-    room.touch.stop(), g_app.touch = nullptr;
+    if (silent) std::fprintf(stderr, "mouse: %d played events, %d by a real hand, slowest answer %d microseconds, icons cover %d of 32400 cells\n", int(world->touch.played), int(world->touch.real), int(world->touch.slowest), world->touch.iconCells());
+    world->touch.stop(), g_app.touch = nullptr;
     if (wallpaper) desktop::tray(control, false), ShowWindow(win, SW_HIDE), desktop::repaint(), ReleaseMutex(only), CloseHandle(only);
     if (g_app.again) {
         Sleep(3000);

@@ -389,6 +389,32 @@ Glow VSSnow(uint id : SV_VertexID) {  // flakes that tumble and drift, near ones
 float4 PSSnow(Glow i) : SV_Target { float r = dot(i.uv, i.uv), a = smoothstep(1, 0.1, r) * 0.82 * i.color.a; return float4(i.color.rgb * a, a); }
 float4 PSRain(Glow i) : SV_Target { float a = (1 - i.uv.y * i.uv.y) * (1 - abs(i.uv.x)) ; return float4(i.color.rgb * a * 0.72, 0.06 * a * i.color.a); }
 
+// ------------------------------------------------------------------ fireflies over the hedges, on quiet nights without rain or snow
+float fireflyBlink(float k, float t) {  // each one breathes light in its own rhythm, with a dark pause
+    float beat = frac(t / (2.6 + 3.2 * hash1(k + 31)) + hash1(k + 32));
+    return smoothstep(0.0, 0.16, beat) * smoothstep(0.62, 0.22, beat) * (0.55 + 0.45 * hash1(k + 33 + floor(t / (2.6 + 3.2 * hash1(k + 31)) + hash1(k + 32)))) ;
+}
+float3 fireflyWay(float k, float t) {  // slow loops that never repeat
+    float a = 0.31 + 0.25 * hash1(k + 41), b = 0.23 + 0.22 * hash1(k + 42), c = 6.28 * hash1(k + 43);
+    return float3(sin(t * a + c) + 0.45 * sin(t * a * 2.3 + c * 2), sin(t * b + c * 3) + 0.4 * sin(t * b * 2.7 + c), 0.5 * sin(t * (a + b) + c * 2) + 0.22 * sin(t * a * 3.1 + c));
+}
+Glow VSFirefly(uint id : SV_VertexID) {
+    float k = id / 6, t = C1.w;
+    float2 q = QUAD[id % 6];
+    float y = 9.5 + 26 * pow(hash1(k), 1.2);
+    float3 p = float3((-0.22 + 0.70 * hash1(k + 1)) * (y + 1.5) * 1.385, y, -3.05 + 2.3 * pow(hash1(k + 2), 1.5)) + fireflyWay(k, t) * float3(1.1, 0.8, 0.55);
+    float w = 0.17 + 0.0045 * y;
+    Glow o;
+    o.pos = mul(viewProj, float4(p + (R1.xyz * q.x + U1.xyz * q.y) * w, 1));
+    o.uv = q;
+    o.color = float4(float3(0.80, 1.0, 0.22) * fireflyBlink(k, t) * (1 - daySky.w) * saturate(1 - air.x * 4) * saturate(1 - snowy.x * 4) * saturate(1 - snowy.y * 3) * saturate(1.7 - air.z), 1);
+    return o;
+}
+float4 PSFirefly(Glow i) : SV_Target {
+    float r = dot(i.uv, i.uv);
+    return float4(i.color.rgb * (9.0 * exp(-r * 110) + 0.85 * exp(-r * 8) * smoothstep(1, 0.4, r)), 0);
+}
+
 // ------------------------------------------------------------------ fog banks that drift between the houses
 Texture2D<float> sceneDepth : register(t14);
 float4 PSFog(Full i) : SV_Target {
